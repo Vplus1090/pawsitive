@@ -2,13 +2,29 @@ import React from 'react';
 import { Shield, Star, Drumstick } from 'lucide-react';
 import { PixelAnimalSprite } from './PixelSprites';
 
+const RARITY_BADGE_STYLE = {
+  common: 'bg-[#edf7c8] text-[#306230] border-[#306230]',
+  uncommon: 'bg-[#7d9b3b] text-[#ecf7c6] border-[#142211]',
+  rare: 'bg-[#2b4220] text-[#d7ee96] border-[#142211]',
+  exotic: 'bg-[#142211] text-[#f7c873] border-[#142211]'
+};
+
 export default function AnimalCard({ isSilhouette = false, speciesInfo, onSelect }) {
+  const rarity = speciesInfo?.rarity || 'common';
+  const rarityClass = RARITY_BADGE_STYLE[rarity] || RARITY_BADGE_STYLE.common;
+
   if (isSilhouette) {
     return (
       <div
         onClick={() => onSelect && onSelect(speciesInfo)}
         className="gb-card-sm p-2.5 cursor-pointer flex flex-col justify-between gap-2 font-silkscreen hover:brightness-95 transition"
       >
+        <div className="flex items-center justify-between">
+          <span className={`px-1.5 py-0.2 rounded border text-[7px] uppercase ${rarityClass}`}>
+            {rarity}
+          </span>
+        </div>
+
         <div className="flex items-end justify-between gap-1">
           <div className="min-w-0">
             <div className="font-press-start text-base text-[#3f5926] leading-none">
@@ -40,7 +56,12 @@ export default function AnimalCard({ isSilhouette = false, speciesInfo, onSelect
       onClick={() => onSelect && onSelect(speciesInfo)}
       className="gb-card-sm p-2.5 cursor-pointer flex flex-col justify-between gap-2 font-silkscreen hover:brightness-95 transition"
     >
-      {/* Main Row: Species Level + Species Name left, Pixel Sprite right */}
+      <div className="flex items-center justify-between">
+        <span className={`px-1.5 py-0.2 rounded border text-[7px] uppercase ${rarityClass}`}>
+          {rarity}
+        </span>
+      </div>
+
       <div className="flex items-end justify-between gap-1">
         <div className="min-w-0">
           <div className="font-press-start text-base text-[#142211] leading-none">
@@ -58,7 +79,6 @@ export default function AnimalCard({ isSilhouette = false, speciesInfo, onSelect
         />
       </div>
 
-      {/* Bottom Stat Mini Icons: Scans & Species Index */}
       <div className="flex items-center justify-between text-[9px] text-[#142211] pt-0.5">
         <div className="flex items-center gap-1.5">
           <span className="flex items-center gap-0.5"><Drumstick className="w-2.5 h-2.5" /> {scans}x</span>

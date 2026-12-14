@@ -6,6 +6,7 @@ import fs from 'fs';
 import { initDatabase } from './db.js';
 
 import authRoutes from './routes/auth.js';
+import usersRoutes from './routes/users.js';
 import listingsRoutes from './routes/listings.js';
 import capturesRoutes from './routes/captures.js';
 import speciesRoutes from './routes/species.js';
@@ -59,6 +60,7 @@ if (fs.existsSync(uploadsDir)) {
 }
 
 app.use('/api/auth', authRoutes);
+app.use('/api/users', usersRoutes);
 app.use('/api/listings', listingsRoutes);
 app.use('/api/captures', capturesRoutes);
 app.use('/api/species', speciesRoutes);
@@ -71,7 +73,10 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     app: 'Pawsitive API',
-    version: '1.0.0',
+    database: 'mongodb',
+    visionAiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    googleAuthConfigured: Boolean(process.env.GOOGLE_CLIENT_ID?.trim()),
+    version: '2.0.0',
     timestamp: new Date().toISOString()
   });
 });

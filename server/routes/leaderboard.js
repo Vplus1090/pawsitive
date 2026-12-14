@@ -1,49 +1,125 @@
 import express from 'express';
-import db from '../db.js';
+import { collections, haversineKm } from '../db.js';
 import { authMiddleware } from '../auth.js';
+import { computeTrainerProgress } from '../../shared/pawPoints.js';
 
 const router = express.Router();
 
 router.get('/', authMiddleware, async (req, res) => {
   try {
-    const leaderboard = await db.query(`
-      SELECT 
-        u.user_id,
-        u.name,
-        u.avatar_url,
-        u.location,
-        COALESCE(SUM(d.points_awarded), 0) AS total_points,
-        COUNT(d.deed_id) AS deeds_count,
-        (SELECT COUNT(DISTINCT animal_id) FROM Captures c WHERE c.user_id = u.user_id) AS captures_count,
-        (SELECT COUNT(*) FROM Listings l WHERE l.resolved_by = u.user_id) AS rescues_resolved,
-        (SELECT COUNT(*) FROM UserBadges ub WHERE ub.user_id = u.user_id) AS badges_count
-      FROM Users u
-      LEFT JOIN Deeds d ON u.user_id = d.user_id
-      GROUP BY u.user_id, u.name, u.avatar_url, u.location
-      ORDER BY total_points DESC
-    `);
+    const {
+      scope = 'global',
+      timeframe = 'all',
+      lat,
+      lng,
+      radius_km = '50'
+    } = req.query;
 
-    const enriched = await Promise.all(
-      leaderboard.map(async (user, index) => {
-        const topBadges = await db.query(
-          `SELECT b.badge_id, b.name, b.icon
-           FROM UserBadges ub
-           JOIN Badges b ON ub.badge_id = b.badge_id
-           WHERE ub.user_id = ?
-           LIMIT 3`,
-          [user.user_id]
-        );
+    const cols = await collections();
+    const viewerLat = lat !== undefined && lat !== '' && Number.isFinite(Number(lat)) ? Number(lat) : null;
+    const viewerLng = lng !== undefined && lng !== '' && Number.isFinite(Number(lng)) ? Number(lng) : null;
+    const radiusKm = Math.min(500, Math.max(1, Number(radius_km) || 50));
 
-        return {
-          rank: index + 1,
-          ...user,
-          total_points: Number(user.total_points || 0),
-          topBadges
-        };
-      })
-    );
+    let users = await cols.users
+      .find(
+        {},
+        {
+          projection: {
+            name: 1,
+            avatar_url: 1,
+            location: 1,
+            home_lat: 1,
+            home_lng: 1,
+            paw_points: 1,
+            points_total: 1,
+            current_streak: 1,
+            longest_streak: 1
+          }
+        }
+      )
+      .toArray();
 
-    return res.json(enriched);
+    if (scope === 'nearby' && viewerLat != null && viewerLng != null) {
+      users = users.filter((u) => {
+        const dist = haversineKm(viewerLat, viewerLng, u.home_lat, u.home_lng);
+        return dist !== null && dist <= radiusKm;
+      });
+    }
+
+    const userIds = users.map((u) => u._id);
+    const weekStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const deedMatch = timeframe === 'week'
+      ? { user_id: { $in: userIds }, timestamp: { $gte: weekStart } }
+      : { user_id: { $in: userIds } };
+
+    const [deedAgg, captureAgg, resolveAgg, badgeRows, allBadges] = await Promise.all([
+      cols.deeds.aggregate([
+        { $match: deedMatch },
+        {
+          $group: {
+            _id: '$user_id',
+            total_points: { $sum: '$points_awarded' },
+            deeds_count: { $sum: 1 }
+          }
+        }
+      ]).toArray(),
+      cols.captures.aggregate([
+        { $match: { user_id: { $in: userIds } } },
+        { $group: { _id: '$user_id', speciesSet: { $addToSet: '$species_id' } } }
+      ]).toArray(),
+      cols.listings.aggregate([
+        { $match: { resolved_by: { $in: userIds } } },
+        { $group: { _id: '$resolved_by', count: { $sum: 1 } } }
+      ]).toArray(),
+      cols.user_badges.find({ user_id: { $in: userIds } }).toArray(),
+      cols.badges.find({}).toArray()
+    ]);
+
+    const deedMap = new Map(deedAgg.map((d) => [String(d._id), d]));
+    const captureMap = new Map(captureAgg.map((c) => [String(c._id), c.speciesSet.length]));
+    const resolveMap = new Map(resolveAgg.map((r) => [String(r._id), r.count]));
+    const badgeBySlug = new Map(allBadges.map((b) => [b.slug, b]));
+
+    const userBadgesMap = new Map();
+    for (const ub of badgeRows) {
+      const key = String(ub.user_id);
+      if (!userBadgesMap.has(key)) userBadgesMap.set(key, []);
+      const b = badgeBySlug.get(ub.badge_slug);
+      if (b) userBadgesMap.get(key).push({ badge_id: b.slug, name: b.name, icon: b.icon, tier: b.tier });
+    }
+
+    const rows = users.map((u) => {
+      const uid = String(u._id);
+      const d = deedMap.get(uid);
+      const totalPoints = timeframe === 'week'
+        ? Number(d?.total_points || 0)
+        : Number(u.paw_points ?? u.points_total ?? d?.total_points ?? 0);
+      const earnedBadges = userBadgesMap.get(uid) || [];
+
+      return {
+        user_id: uid,
+        name: u.name,
+        avatar_url: u.avatar_url,
+        location: u.location || 'Global Community',
+        total_points: totalPoints,
+        deeds_count: d?.deeds_count || 0,
+        captures_count: captureMap.get(uid) || 0,
+        rescues_resolved: resolveMap.get(uid) || 0,
+        badges_count: earnedBadges.length,
+        current_streak: u.current_streak || 0,
+        trainerProgress: computeTrainerProgress(u.paw_points ?? u.points_total ?? 0),
+        topBadges: earnedBadges.slice(0, 3)
+      };
+    });
+
+    rows.sort((a, b) => b.total_points - a.total_points);
+
+    const ranked = rows.map((row, idx) => ({
+      rank: idx + 1,
+      ...row
+    }));
+
+    return res.json(ranked);
   } catch (err) {
     console.error('Leaderboard error:', err);
     return res.status(500).json({ error: 'Failed to fetch leaderboard' });
@@ -52,24 +128,41 @@ router.get('/', authMiddleware, async (req, res) => {
 
 router.get('/activity', authMiddleware, async (req, res) => {
   try {
-    const activity = await db.query(`
-      SELECT 
-        d.deed_id,
-        d.action_type,
-        d.points_awarded,
-        d.timestamp,
-        u.user_id,
-        u.name AS user_name,
-        u.avatar_url AS user_avatar,
-        l.listing_id,
-        l.help_type,
-        l.description AS listing_desc
-      FROM Deeds d
-      JOIN Users u ON d.user_id = u.user_id
-      LEFT JOIN Listings l ON d.listing_id = l.listing_id
-      ORDER BY d.timestamp DESC
-      LIMIT 20
-    `);
+    const cols = await collections();
+    const deeds = await cols.deeds.find({}).sort({ timestamp: -1 }).limit(30).toArray();
+
+    const userIds = [...new Set(deeds.map((d) => d.user_id).filter(Boolean))];
+    const listingIds = [...new Set(deeds.map((d) => d.listing_id).filter(Boolean))];
+
+    const [users, listings] = await Promise.all([
+      userIds.length > 0
+        ? cols.users.find({ _id: { $in: userIds } }, { projection: { name: 1, avatar_url: 1 } }).toArray()
+        : Promise.resolve([]),
+      listingIds.length > 0
+        ? cols.listings.find({ _id: { $in: listingIds } }, { projection: { help_type: 1, description: 1, location_name: 1 } }).toArray()
+        : Promise.resolve([])
+    ]);
+
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+    const listingMap = new Map(listings.map((l) => [String(l._id), l]));
+
+    const activity = deeds.map((d) => {
+      const u = userMap.get(String(d.user_id));
+      const l = d.listing_id ? listingMap.get(String(d.listing_id)) : null;
+      return {
+        deed_id: String(d._id),
+        action_type: d.action_type,
+        points_awarded: d.points_awarded,
+        timestamp: d.timestamp,
+        user_id: String(d.user_id),
+        user_name: u?.name || 'Community Helper',
+        user_avatar: u?.avatar_url || null,
+        listing_id: d.listing_id ? String(d.listing_id) : null,
+        help_type: l?.help_type || null,
+        listing_desc: l?.description || null,
+        location_name: l?.location_name || null
+      };
+    });
 
     return res.json(activity);
   } catch (err) {

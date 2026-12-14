@@ -2,15 +2,14 @@ import React from 'react';
 import { X, Shield, Drumstick, Star } from 'lucide-react';
 import { PixelAnimalSprite } from './PixelSprites';
 import { createSwipeDownHandlers } from '../utils/retroFeedback';
+import { computeSpeciesProgress } from '../../shared/pawPoints';
 
 export default function AnimalInspectorModal({ animal: species, onClose }) {
   if (!species) return null;
 
-  const level = species.level || 1;
   const scans = species.captureCount || 0;
-  const nextLevelScans = species.nextLevelScans || level * 2 + 1;
-  const scansInTier = scans % 2 === 1 ? 1 : 2;
-  const tierPct = scans === 0 ? 0 : Math.round((scansInTier / 2) * 100);
+  const progress = species.progress || computeSpeciesProgress(scans);
+  const level = progress.level || 1;
   const specimens = species.specimens || [];
   const swipeHandlers = createSwipeDownHandlers(onClose);
 
@@ -28,6 +27,9 @@ export default function AnimalInspectorModal({ animal: species, onClose }) {
             <span className="flex items-center gap-1"><Drumstick className="w-3 h-3" /> {scans}x</span>
             <span className="flex items-center gap-1"><Shield className="w-3 h-3" /> #{String(species.species_id || 1).padStart(3, '0')}</span>
             <span className="flex items-center gap-1"><Star className="w-3 h-3 fill-[#306230]" /> Lv.{level}</span>
+            <span className="bg-[#142211] text-[#d7ee96] px-1.5 py-0.2 rounded text-[8px] uppercase">
+              {species.rarity || 'common'}
+            </span>
           </div>
           <button
             onClick={onClose}
@@ -50,25 +52,25 @@ export default function AnimalInspectorModal({ animal: species, onClose }) {
           <PixelAnimalSprite species={species.name || 'Dog'} className="w-20 h-20" />
         </div>
 
-        {/* Species Level Progress Bar (2 scans = +1 level, 100 scans = Lv.50) */}
+        {/* Species Level Progress Bar (2 scans = +1 level, capped at Lv.50) */}
         <div className="space-y-1">
           <div className="flex justify-between text-[9px] text-[#142211]">
-            <span>Next Lv.{level + 1}</span>
-            <span>{scans}/{nextLevelScans} scans</span>
+            <span>{progress.isMax ? 'MAX LEVEL' : `Next Lv.${level + 1}`}</span>
+            <span>{progress.isMax ? `${scans} scans (MAX)` : `${scans}/${progress.nextLevelScans} scans`}</span>
           </div>
           <div className="gb-pill-track h-4">
-            <div className="h-full bg-[#7d9b3b]" style={{ width: `${tierPct}%` }} />
+            <div className="h-full bg-[#7d9b3b]" style={{ width: `${progress.progressPct}%` }} />
           </div>
         </div>
 
         <p className="text-[11px] font-pixelify text-[#22381c] leading-snug">
-          {species.description || 'Community animal tracked in the regional Pokédex.'}
+          {species.description || 'Community animal tracked in the global Pokédex.'}
         </p>
 
-        {/* Scanned Versions List (e.g., Sheru, Bruno) */}
+        {/* Scanned Specimens List */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[10px] text-[#142211]">
-            <span>Scanned Versions</span>
+            <span>Scanned Sightings</span>
             <span className="text-[#306230]">{specimens.length}</span>
           </div>
 
@@ -82,12 +84,13 @@ export default function AnimalInspectorModal({ animal: species, onClose }) {
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-[10px] text-[#142211] truncate">{sp.nickname}</p>
-                  <p className="text-[8px] text-[#306230]">
-                    {new Date(sp.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · Sector 62
+                  <p className="text-[8px] text-[#306230] truncate">
+                    {new Date(sp.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    {sp.location_name ? ` · ${sp.location_name}` : ''}
                   </p>
                 </div>
                 <span className="bg-[#7d9b3b] text-[#ecf7c6] px-1.5 py-0.5 rounded text-[8px] flex-shrink-0">
-                  +25 PAW
+                  +{sp.points_awarded ?? 15} PAW
                 </span>
               </div>
             ))}

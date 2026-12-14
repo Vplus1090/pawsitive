@@ -1,21 +1,37 @@
 import express from 'express';
-import db from '../db.js';
+import { collections } from '../db.js';
 import { authMiddleware } from '../auth.js';
 
 const router = express.Router();
 
+const TIER_ORDER = { bronze: 1, silver: 2, gold: 3, legend: 4 };
+
 router.get('/', authMiddleware, async (req, res) => {
   try {
-    const badges = await db.query(`
-      SELECT 
-        b.*,
-        (SELECT COUNT(*) FROM UserBadges ub WHERE ub.badge_id = b.badge_id) AS total_earners
-      FROM Badges b
-      ORDER BY b.points_required ASC
-    `);
+    const cols = await collections();
+    const [badges, earnerAgg] = await Promise.all([
+      cols.badges.find({}).toArray(),
+      cols.user_badges.aggregate([
+        { $group: { _id: '$badge_slug', count: { $sum: 1 } } }
+      ]).toArray()
+    ]);
 
-    return res.json(badges);
+    const earnerMap = new Map(earnerAgg.map((e) => [e._id, e.count]));
+
+    const result = badges
+      .map((b) => ({
+        ...b,
+        badge_id: b.slug,
+        total_earners: earnerMap.get(b.slug) || 0
+      }))
+      .sort((a, b) => {
+        const tierDiff = (TIER_ORDER[a.tier] || 1) - (TIER_ORDER[b.tier] || 1);
+        return tierDiff !== 0 ? tierDiff : (a.threshold || 0) - (b.threshold || 0);
+      });
+
+    return res.json(result);
   } catch (err) {
+    console.error('Badges error:', err);
     return res.status(500).json({ error: 'Failed to fetch badges' });
   }
 });

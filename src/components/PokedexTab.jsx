@@ -4,6 +4,7 @@ import AnimalCard from './AnimalCard';
 import { PixelAnimalSprite, PixelHabitatBg } from './PixelSprites';
 import { api } from '../api';
 import { fx } from '../utils/retroFeedback';
+import { RARITY_ORDER } from '../../shared/pawPoints';
 
 const CATEGORY_FILTERS = ['ALL', 'Mammal', 'Bird', 'Insect', 'Reptile', 'Amphibian'];
 
@@ -12,6 +13,8 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
   const [loading, setLoading] = useState(true);
   const [filterMode, setFilterMode] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('dex'); // 'dex' | 'captured' | 'level' | 'rarity'
   const [activeIndex, setActiveIndex] = useState(0);
 
   const fetchPokedex = async () => {
@@ -34,17 +37,38 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
   const capturedCount = pokedexData?.capturedSpeciesCount || 0;
   const list = pokedexData?.pokedex || [];
 
-  const filteredList = list.filter(item => {
-    if (filterMode === 'captured' && !item.isCaptured) return false;
-    if (filterMode === 'silhouettes' && item.isCaptured) return false;
-    if (categoryFilter !== 'ALL') {
-      if (categoryFilter === 'Amphibian') {
-        return item.category === 'Amphibian' || item.category === 'Critter';
+  const filteredList = list
+    .filter((item) => {
+      if (filterMode === 'captured' && !item.isCaptured) return false;
+      if (filterMode === 'silhouettes' && item.isCaptured) return false;
+      if (categoryFilter !== 'ALL') {
+        if (categoryFilter === 'Amphibian') {
+          if (item.category !== 'Amphibian' && item.category !== 'Critter') return false;
+        } else if (item.category !== categoryFilter) {
+          return false;
+        }
       }
-      return item.category === categoryFilter;
-    }
-    return true;
-  });
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        return item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'captured') {
+        if (a.isCaptured !== b.isCaptured) return a.isCaptured ? -1 : 1;
+        return a.species_id - b.species_id;
+      }
+      if (sortBy === 'level') {
+        if ((b.level || 0) !== (a.level || 0)) return (b.level || 0) - (a.level || 0);
+        return a.species_id - b.species_id;
+      }
+      if (sortBy === 'rarity') {
+        const diff = (RARITY_ORDER[b.rarity] || 1) - (RARITY_ORDER[a.rarity] || 1);
+        return diff !== 0 ? diff : a.species_id - b.species_id;
+      }
+      return a.species_id - b.species_id;
+    });
 
   const safeIndex = filteredList.length > 0 ? Math.min(activeIndex, filteredList.length - 1) : 0;
   const focusedSpecies = filteredList[safeIndex] || null;
@@ -52,23 +76,22 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
   const handlePrev = () => {
     if (filteredList.length === 0) return;
     fx.tap();
-    setActiveIndex(prev => (prev - 1 + filteredList.length) % filteredList.length);
+    setActiveIndex((prev) => (prev - 1 + filteredList.length) % filteredList.length);
   };
 
   const handleNext = () => {
     if (filteredList.length === 0) return;
     fx.tap();
-    setActiveIndex(prev => (prev + 1) % filteredList.length);
+    setActiveIndex((prev) => (prev + 1) % filteredList.length);
   };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col font-silkscreen">
-      {/* Separate Upper Area with Subtle Land & Sky Pixel Background */}
+      {/* Upper Habitat Hero */}
       <div className="bg-[#e3f4ae] px-4 pt-3 pb-4 flex-shrink-0 relative overflow-hidden">
         <PixelHabitatBg className="absolute inset-0 w-full h-full pointer-events-none" />
         {!loading && focusedSpecies && (
           <div className="text-[#142211] space-y-3 relative z-10">
-            {/* Hero Split: Species Level + Name left, Pixel Sprite right */}
             <div
               onClick={() => {
                 if (focusedSpecies.isCaptured) {
@@ -80,6 +103,11 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
               className="flex items-end justify-between gap-2 cursor-pointer"
             >
               <div className="min-w-0">
+                <div className="flex items-center gap-1.5 mb-1">
+                  <span className="bg-[#142211] text-[#d7ee96] px-1.5 py-0.5 rounded text-[8px] uppercase">
+                    {focusedSpecies.rarity || 'common'}
+                  </span>
+                </div>
                 <div className="font-press-start text-3xl text-[#142211] leading-none tracking-tight">
                   {focusedSpecies.isCaptured ? String(focusedSpecies.level).padStart(2, '0') : '00'}
                   <span className="text-xs font-silkscreen ml-1">
@@ -99,7 +127,6 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
               />
             </div>
 
-            {/* Bottom Stat Row + Prev/Next */}
             <div className="flex items-center justify-between text-[10px] text-[#142211] pt-1">
               <div className="flex items-center gap-2.5">
                 <span className="flex items-center gap-1">
@@ -134,18 +161,40 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
         )}
       </div>
 
-      {/* 16-Bit Beveled Edge-to-Edge Darker Rounded Grid Sheet */}
+      {/* Bottom 16-Bit Beveled Grid Sheet */}
       <div className="flex-1 min-h-0 flex flex-col bg-[#142211] pt-[2px] sheet-16bit-clip">
         <div className="flex-1 min-h-0 flex flex-col bg-[#7d9b3b] pt-[3px] sheet-16bit-clip">
           <div className="flex-1 min-h-0 flex flex-col bg-[#2b4220] pt-[3px] sheet-16bit-clip">
             <div className="flex-1 min-h-0 overflow-y-auto bg-[#142211] px-3 pt-4 pb-24 space-y-2.5 sheet-16bit-clip">
+              {/* Search + Sort Row */}
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => { setSearchQuery(e.target.value); setActiveIndex(0); }}
+                  placeholder="Search 130 species..."
+                  className="gb-input flex-1 px-2.5 py-1 text-[10px] focus:outline-none"
+                />
+                <select
+                  value={sortBy}
+                  onChange={(e) => { fx.tap(); setSortBy(e.target.value); setActiveIndex(0); }}
+                  className="gb-input px-2 py-1 text-[9px] focus:outline-none"
+                  aria-label="Sort Dex"
+                >
+                  <option value="dex">Dex #</option>
+                  <option value="captured">Owned</option>
+                  <option value="level">Level</option>
+                  <option value="rarity">Rarity</option>
+                </select>
+              </div>
+
               {/* Filter Row */}
               <div className="flex items-center gap-1.5 text-[10px]">
                 {[
                   { id: 'all', label: `ALL ${list.length}` },
                   { id: 'captured', label: `OWN ${capturedCount}` },
                   { id: 'silhouettes', label: `??? ${totalSpecies - capturedCount}` }
-                ].map(tab => (
+                ].map((tab) => (
                   <button
                     key={tab.id}
                     onClick={() => { setFilterMode(tab.id); setActiveIndex(0); }}
@@ -158,9 +207,9 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
                 ))}
               </div>
 
-              {/* Category Filter Strip (Mammal, Bird, Insect, Reptile, Amphibian) */}
+              {/* Category Filter Strip */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar text-[9px]">
-                {CATEGORY_FILTERS.map(cat => (
+                {CATEGORY_FILTERS.map((cat) => (
                   <button
                     key={cat}
                     onClick={() => { setCategoryFilter(cat); setActiveIndex(0); }}
@@ -173,12 +222,15 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
                 ))}
               </div>
 
-              {/* One Card Per Species */}
               {loading ? (
                 <div className="py-8 text-center text-[#9bbc0f] text-[10px]">Loading...</div>
+              ) : filteredList.length === 0 ? (
+                <div className="gb-card p-4 text-center text-[10px] text-[#142211]">
+                  No matching species in Dex
+                </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2.5">
-                  {filteredList.map(species => (
+                  {filteredList.map((species) => (
                     <AnimalCard
                       key={species.species_id}
                       isSilhouette={!species.isCaptured}

@@ -1,125 +1,446 @@
-import assert from 'assert';
-import db, { initDatabase } from '../server/db.js';
-import { recordDeed } from '../server/badgeService.js';
-import { computeSpeciesLevel, recordSpeciesCapture } from '../server/routes/captures.js';
-import { verifyDeedPhoto, classifyPostIntent } from '../server/routes/ai.js';
-import { getScanPawPoints, getPhotoPostPawPoints, getPostPawPoints, getResolvePawPoints } from '../shared/pawPoints.js';
+process.env.MONGODB_DB = 'pawsitive_test';
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'pawsitive-test-secret';
+process.env.SEED_DEMO_DATA = 'false';
+delete process.env.GEMINI_API_KEY;
 
-console.log('🧪 Running Pawsitive npm test suite (MySQL)...\n');
+import assert from 'assert';
+import http from 'http';
+import jwt from 'jsonwebtoken';
+import { getDb, initDatabase, closeDatabase, collections, haversineKm } from '../server/db.js';
+import { signToken } from '../server/auth.js';
+import { recordDeed } from '../server/badgeService.js';
+import { computeSpeciesLevel, computeSpeciesProgress, recordSpeciesCapture } from '../server/routes/captures.js';
+import { verifyDeedPhoto, classifyPostIntent, classifySpeciesWithVision } from '../server/routes/ai.js';
+import {
+  getScanPawPoints,
+  getPhotoPostPawPoints,
+  getPostPawPoints,
+  getResolvePawPoints,
+  getSelfResolveDelta,
+  computeTrainerProgress
+} from '../shared/pawPoints.js';
+
+import express from 'express';
+import authRoutes, { findOrCreateGoogleUser } from '../server/routes/auth.js';
+import usersRoutes from '../server/routes/users.js';
+import listingsRoutes from '../server/routes/listings.js';
+import capturesRoutes from '../server/routes/captures.js';
+import speciesRoutes from '../server/routes/species.js';
+import animalsRoutes from '../server/routes/animals.js';
+import leaderboardRoutes from '../server/routes/leaderboard.js';
+import badgesRoutes from '../server/routes/badges.js';
+import aiRoutes from '../server/routes/ai.js';
+
+console.log('🧪 Running Pawsitive MongoDB & Economy Test Suite...\n');
+
+let server = null;
+let baseUrl = '';
+
+async function apiReq(path, { method = 'GET', token = null, body = null } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, ok: res.ok, data };
+}
 
 try {
-  // Test 1: DB Initialization
+  // Clean test database before starting
+  const testDb = await getDb();
+  await testDb.dropDatabase();
+
+  // Test 1: MongoDB Initialization, Species (130), Badges (16), and Idempotency
+  const cols = await initDatabase();
+  const [speciesCount, badgeCount] = await Promise.all([
+    cols.species.countDocuments(),
+    cols.badges.countDocuments()
+  ]);
+  assert.strictEqual(speciesCount, 130, `Expected 130 species, got ${speciesCount}`);
+  assert.strictEqual(badgeCount, 16, `Expected 16 data-driven badges, got ${badgeCount}`);
+  console.log('✓ Test 1: MongoDB initialized with 130 rarity-tiered species & 16 slug-based badges');
+
+  // Spin up test HTTP server
+  const app = express();
+  app.use(express.json({ limit: '5mb' }));
+  app.use('/api/auth', authRoutes);
+  app.use('/api/users', usersRoutes);
+  app.use('/api/listings', listingsRoutes);
+  app.use('/api/captures', capturesRoutes);
+  app.use('/api/species', speciesRoutes);
+  app.use('/api/animals', animalsRoutes);
+  app.use('/api/leaderboard', leaderboardRoutes);
+  app.use('/api/badges', badgesRoutes);
+  app.use('/api/ai', aiRoutes);
+
+  await new Promise((resolve) => {
+    server = http.createServer(app);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      baseUrl = `http://127.0.0.1:${addr.port}`;
+      resolve();
+    });
+  });
+
+  // Test 2: Registration, JWT Lean Payload (no avatar_url), Profile PATCH, and Non-Wipe Re-Init
+  const bigAvatar = 'data:image/jpeg;base64,' + 'A'.repeat(2000);
+  const regA = await apiReq('/api/auth/register', {
+    method: 'POST',
+    body: {
+      name: 'Alice Explorer',
+      email: 'alice@example.com',
+      password: 'password123',
+      location: 'Austin, TX',
+      home_lat: 30.2672,
+      home_lng: -97.7431,
+      avatar_url: bigAvatar
+    }
+  });
+  assert.strictEqual(regA.status, 201, `Register failed: ${JSON.stringify(regA.data)}`);
+  const decodedToken = jwt.decode(regA.data.token);
+  assert.strictEqual(decodedToken.avatar_url, undefined, 'JWT must NEVER embed avatar_url');
+
+  const regB = await apiReq('/api/auth/register', {
+    method: 'POST',
+    body: {
+      name: 'Bob Rescuer',
+      email: 'bob@example.com',
+      password: 'password123',
+      location: 'Round Rock, TX',
+      home_lat: 30.5083,
+      home_lng: -97.6789
+    }
+  });
+  assert.strictEqual(regB.status, 201);
+
+  const tokenA = regA.data.token;
+  const tokenB = regB.data.token;
+  const userAId = regA.data.user.user_id;
+  const userBId = regB.data.user.user_id;
+
+  const patchRes = await apiReq('/api/auth/me', {
+    method: 'PATCH',
+    token: tokenA,
+    body: { bio: 'Global wildlife spotter!' }
+  });
+  assert.strictEqual(patchRes.status, 200);
+  assert.strictEqual(patchRes.data.user.bio, 'Global wildlife spotter!');
+
+  // Re-running initDatabase() must NOT wipe users or data
   await initDatabase();
-  console.log('✓ Test 1: MySQL database initialized successfully');
+  const userCountAfterReinit = await cols.users.countDocuments();
+  assert.strictEqual(userCountAfterReinit, 2, 'initDatabase() must never wipe existing user data');
+  console.log('✓ Test 2: Auth, lean JWT (no avatar_url), PATCH /api/auth/me, & non-destructive re-init verified');
 
-  // Test 2: Check Users & Password hashing
-  const users = await db.query('SELECT user_id, name, email, points_total FROM Users');
-  assert(users.length >= 3, 'Should have seeded at least 3 users');
-  console.log(`✓ Test 2: Users table seeded (${users.length} users found)`);
-
-  // Test 3: Check Species table (100+ species including insects, reptiles, birds, mammals)
-  const species = await db.query('SELECT * FROM Species');
-  assert(species.length >= 100, `Should have 100+ species in master lookup table, got ${species.length}`);
-  console.log(`✓ Test 3: Master species lookup table verified (${species.length} species)`);
-
-  // Test 4: Check Animals 1-to-many relationship
-  const dogs = await db.query(`
-    SELECT a.nickname, s.name as species_name
-    FROM Animals a
-    JOIN Species s ON a.species_id = s.species_id
-    WHERE s.name = 'Dog'
-  `);
-  assert(dogs.length >= 2, 'Species "Dog" should have multiple individual animal records (Tommy, Sheru, Bruno)');
-  console.log(`✓ Test 4: Relational 1-to-many relationship verified (Dog has ${dogs.length} distinct animal records: ${dogs.map(d => d.nickname).join(', ')})`);
-
-  // Test 5: Check Leaderboard Aggregate Query: SUM(points_awarded)
-  const leaderboard = await db.query(`
-    SELECT Users.user_id, Users.name, COALESCE(SUM(Deeds.points_awarded), 0) AS total_points
-    FROM Users
-    LEFT JOIN Deeds ON Users.user_id = Deeds.user_id
-    GROUP BY Users.user_id, Users.name
-    ORDER BY total_points DESC
-  `);
-  assert(leaderboard.length > 0, 'Leaderboard aggregate query should return ranked rows');
-  assert(Number(leaderboard[0].total_points) >= Number(leaderboard[1].total_points), 'Leaderboard must be sorted DESC by total points');
-  console.log(`✓ Test 5: Leaderboard aggregate SUM(points_awarded) query verified (Rank 1: ${leaderboard[0].name} with ${leaderboard[0].total_points} pts)`);
-
-  // Test 6: Deed Recording & Point Ledger
-  const initialPoints = (await db.get('SELECT points_total FROM Users WHERE user_id = 1')).points_total;
-  await recordDeed(1, 'capture_animal', 30);
-  const updatedPoints = (await db.get('SELECT points_total FROM Users WHERE user_id = 1')).points_total;
-  assert.strictEqual(updatedPoints, initialPoints + 30, 'User points_total should increment by exactly 30');
-  console.log(`✓ Test 6: Deed recording and automatic point aggregation verified (+30 pts logged)`);
-
-  // Test 7: Feed JOIN Query
-  const feedItems = await db.query(`
-    SELECT l.listing_id, u.name AS poster_name, s.name AS species_name, l.help_type
-    FROM Listings l
-    JOIN Users u ON l.user_id = u.user_id
-    LEFT JOIN Animals a ON l.animal_id = a.animal_id
-    LEFT JOIN Species s ON a.species_id = s.species_id
-  `);
-  assert(feedItems.length > 0, 'Feed JOIN query should return listings with posters and species');
-  console.log(`✓ Test 7: Feed multi-table JOIN query verified (${feedItems.length} listings assembled)`);
-
-  // Test 8: Species Leveling & Unified PAW / Deed Points
+  // Test 3: Rarity Scaling, Fixed Species Progress Math, & Progressive Trainer Leveling
   assert.strictEqual(computeSpeciesLevel(0), 0);
   assert.strictEqual(computeSpeciesLevel(1), 1);
+  assert.strictEqual(computeSpeciesLevel(2), 1);
   assert.strictEqual(computeSpeciesLevel(3), 2);
-  assert.strictEqual(computeSpeciesLevel(100), 50, '100 scans must grant Level 50');
-  const userWithPaw = await db.get('SELECT points_total, paw_points FROM Users WHERE user_id = 1');
-  assert.strictEqual(userWithPaw.points_total, userWithPaw.paw_points, 'Deed points_total and paw_points must be the exact same value');
-  console.log(`✓ Test 8: Species leveling (100 scans = Lv.50) & unified PAW/Deed score (${userWithPaw.paw_points} PAW) verified`);
+  assert.strictEqual(computeSpeciesLevel(120), 50, 'Species level must cap at 50');
 
-  // Test 9: recordSpeciesCapture updates Dex level and increments BOTH points_total & paw_points equally
-  const beforeScan = await db.get('SELECT points_total, paw_points FROM Users WHERE user_id = 1');
-  const scanRes = await recordSpeciesCapture({
-    userId: 1,
-    speciesId: 1,
-    nickname: 'Moti',
-    photoUrl: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600'
+  assert.strictEqual(computeSpeciesProgress(1).progressPct, 0, '1 scan = Lv.1 at 0% toward Lv.2');
+  assert.strictEqual(computeSpeciesProgress(2).progressPct, 50, '2 scans = Lv.1 at 50% toward Lv.2');
+  assert.strictEqual(computeSpeciesProgress(3).level, 2);
+  assert.strictEqual(computeSpeciesProgress(3).progressPct, 0, '3 scans = Lv.2 at 0% toward Lv.3');
+  assert.strictEqual(computeSpeciesProgress(100).isMax, true);
+
+  assert.strictEqual(getScanPawPoints(true, 'common'), 35);
+  assert.strictEqual(getScanPawPoints(true, 'exotic'), 115, 'Exotic first discovery must award 15 + 100 PAW');
+  assert.strictEqual(computeTrainerProgress(0).level, 1);
+  assert.strictEqual(computeTrainerProgress(200).level, 2);
+  assert.strictEqual(computeTrainerProgress(500).level, 3);
+  console.log('✓ Test 3: Rarity bonuses, fixed species progress math, & progressive trainer curve verified');
+
+  // Test 4: Duplicate Photo Hash Rejection & Daily Per-Species Scan Cap
+  const exoticSpecies = await cols.species.findOne({ rarity: 'exotic' });
+  const scan1 = await apiReq('/api/captures', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      species_id: exoticSpecies.species_id,
+      nickname: 'River Otter',
+      photo_url: 'data:image/jpeg;base64,UNIQUE_PHOTO_1',
+      latitude: 30.2672,
+      longitude: -97.7431,
+      location_name: 'Austin, TX'
+    }
   });
-  const afterScan = await db.get('SELECT points_total, paw_points FROM Users WHERE user_id = 1');
-  assert.strictEqual(scanRes.dexStatus, 'new_version', 'Repeated species scan must detect new_version');
-  assert.strictEqual(afterScan.points_total, beforeScan.points_total + scanRes.pawPointsAwarded, 'Unified points_total must increment by scan PAW points');
-  assert.strictEqual(afterScan.paw_points, afterScan.points_total, 'paw_points must remain identical to points_total');
-  console.log(`✓ Test 9: Dex scan new_version & unified PAW/Deed reward verified (+${scanRes.pawPointsAwarded} PAW, total=${afterScan.paw_points}, Lv.${scanRes.speciesLevel})`);
+  assert.strictEqual(scan1.status, 201);
+  assert.strictEqual(scan1.data.reward.pawPointsAwarded, 115, 'First exotic scan must award 115 PAW');
+  assert.strictEqual(scan1.data.reward.streakBonus, 10, 'First action of day 1 must award +10 streak bonus');
 
-  // Test 10: System PawPoints scaling by deed & AI proof-photo verification against original post photo
-  assert(getScanPawPoints(false) < getPhotoPostPawPoints(false), 'Photo-only post must reward more than private scan');
-  assert(getPhotoPostPawPoints(false) < getPostPawPoints('feed', false), 'Help request must reward more than photo-only post');
-  assert(getPostPawPoints('feed', false) < getResolvePawPoints('feed'), 'Completed deed must reward more PAW than request post');
-  assert(getResolvePawPoints('feed') < getResolvePawPoints('shelter') && getResolvePawPoints('shelter') < getResolvePawPoints('rescue'), 'Deed scale must award rescue > shelter > feed');
-  assert.strictEqual(classifyPostIntent('', ''), 'photo', 'Empty caption should default to photo-only sighting');
-  assert.strictEqual(classifyPostIntent('I fed Sheru clean biscuits and water'), 'deed', 'Completed deed caption should classify as deed');
-  assert.strictEqual(classifyPostIntent('Sheru looks hungry near gate 1'), 'request', 'Help-needed caption should classify as request');
+  const dupScan = await apiReq('/api/captures', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      species_id: exoticSpecies.species_id,
+      photo_url: 'data:image/jpeg;base64,UNIQUE_PHOTO_1'
+    }
+  });
+  assert.strictEqual(dupScan.status, 409, 'Exact duplicate photo scan must be rejected with 409');
 
-  const okProof = await verifyDeedPhoto({
-    originalPhotoUrl: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600',
+  // Test daily cap (3 full-PAW scans/species/day, 4th gets reduced 3 PAW)
+  const dogSp = await cols.species.findOne({ name: 'Dog' });
+  for (let i = 1; i <= 3; i++) {
+    const r = await recordSpeciesCapture({
+      userId: userBId,
+      speciesId: dogSp.species_id,
+      photoUrl: `data:image/jpeg;base64,DOG_CAP_${i}`,
+      skipCooldown: true
+    });
+    assert.strictEqual(r.isDailyCapped, false);
+  }
+  const fourthScan = await recordSpeciesCapture({
+    userId: userBId,
+    speciesId: dogSp.species_id,
+    photoUrl: 'data:image/jpeg;base64,DOG_CAP_4',
+    skipCooldown: true
+  });
+  assert.strictEqual(fourthScan.isDailyCapped, true, '4th scan same species same day must hit daily cap');
+  assert.strictEqual(fourthScan.pawPointsAwarded, 3, 'Capped scan must award reduced 3 PAW');
+  console.log('✓ Test 4: Duplicate photo rejection, streak day 1 bonus, & daily species scan cap verified');
+
+  // Test 5: Self-Resolve Anti-Double-Dip Delta vs Peer Resolve + Duplicate Proof Rejection
+  const rescuePost = await apiReq('/api/listings', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      post_kind: 'request',
+      help_type: 'rescue',
+      urgency: 'urgent',
+      species_id: dogSp.species_id,
+      description: 'Dog with limp near downtown bridge',
+      photo_url: 'data:image/jpeg;base64,RESCUE_ORIG_PHOTO',
+      latitude: 30.2672,
+      longitude: -97.7431,
+      location_name: 'Austin, TX'
+    }
+  });
+  assert.strictEqual(rescuePost.status, 201);
+  const rescueId = rescuePost.data.listing.listing_id;
+
+  // Reject identical photo as proof
+  const sameProofRes = await apiReq(`/api/listings/${rescueId}/resolve`, {
+    method: 'POST',
+    token: tokenA,
+    body: { resolved_photo_url: 'data:image/jpeg;base64,RESCUE_ORIG_PHOTO' }
+  });
+  assert.strictEqual(sameProofRes.status, 422, 'Identical original photo must be rejected as proof');
+
+  // Self-resolve awards ONLY net delta (200 - postPoints)
+  const expectedDelta = getSelfResolveDelta('rescue', rescuePost.data.listing.post_paw_points);
+  const selfResolveRes = await apiReq(`/api/listings/${rescueId}/resolve`, {
+    method: 'POST',
+    token: tokenA,
+    body: { resolved_photo_url: 'data:image/jpeg;base64,RESCUE_PROOF_PHOTO' }
+  });
+  assert.strictEqual(selfResolveRes.status, 200);
+  assert.strictEqual(selfResolveRes.data.isSelfResolve, true);
+  assert.strictEqual(
+    selfResolveRes.data.reward.pawPointsAwarded,
+    expectedDelta,
+    `Self-resolve must award net delta ${expectedDelta}, got ${selfResolveRes.data.reward.pawPointsAwarded}`
+  );
+  console.log('✓ Test 5: Duplicate proof rejection & self-resolve anti-double-dip delta verified');
+
+  // Test 6: Claim ("On My Way"), Peer Resolve, & Endorse PAW Cap
+  const feedPost = await apiReq('/api/listings', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      post_kind: 'request',
+      help_type: 'feed',
+      species_id: dogSp.species_id,
+      description: 'Hungry dog near the river trail',
+      photo_url: 'data:image/jpeg;base64,FEED_ORIG_PHOTO',
+      latitude: 30.2672,
+      longitude: -97.7431,
+      location_name: 'Austin, TX'
+    }
+  });
+  const feedId = feedPost.data.listing.listing_id;
+
+  const claimRes = await apiReq(`/api/listings/${feedId}/claim`, {
+    method: 'POST',
+    token: tokenB
+  });
+  assert.strictEqual(claimRes.status, 200);
+  assert.strictEqual(claimRes.data.listing.status, 'in_progress');
+
+  const peerResolve = await apiReq(`/api/listings/${feedId}/resolve`, {
+    method: 'POST',
+    token: tokenB,
+    body: { resolved_photo_url: 'data:image/jpeg;base64,FEED_PROOF_PHOTO' }
+  });
+  assert.strictEqual(peerResolve.status, 200);
+  assert.strictEqual(peerResolve.data.isSelfResolve, false);
+  assert.strictEqual(peerResolve.data.reward.pawPointsAwarded, getResolvePawPoints('feed'));
+
+  // Self-endorse must be blocked
+  const selfEndorse = await apiReq(`/api/listings/${feedId}/endorse`, {
+    method: 'POST',
+    token: tokenB
+  });
+  assert.strictEqual(selfEndorse.status, 400);
+
+  // Peer endorse rewards +5 PAW
+  const peerEndorse = await apiReq(`/api/listings/${feedId}/endorse`, {
+    method: 'POST',
+    token: tokenA
+  });
+  assert.strictEqual(peerEndorse.status, 200);
+  assert.strictEqual(peerEndorse.data.endorsed, true);
+  assert.strictEqual(peerEndorse.data.bonusAwarded, 5);
+  console.log('✓ Test 6: Claim workflow, peer resolve, & community endorsement verified');
+
+  // Test 7: Comment Anti-Spam PAW Cap
+  const shortComment = await apiReq(`/api/listings/${feedId}/comments`, {
+    method: 'POST',
+    token: tokenA,
+    body: { text: 'ok' }
+  });
+  assert.strictEqual(shortComment.status, 201);
+  assert.strictEqual(shortComment.data.reward.pointsAwarded, 0, 'Short (<8 char) comment must award 0 PAW');
+
+  const validComment1 = await apiReq(`/api/listings/${feedId}/comments`, {
+    method: 'POST',
+    token: tokenA,
+    body: { text: 'Thank you so much for feeding him!' }
+  });
+  assert.strictEqual(validComment1.status, 201);
+  assert.strictEqual(validComment1.data.reward.pointsAwarded, 5, 'First substantive comment must award +5 PAW');
+
+  const validComment2 = await apiReq(`/api/listings/${feedId}/comments`, {
+    method: 'POST',
+    token: tokenA,
+    body: { text: 'Leaving a second follow up message here' }
+  });
+  assert.strictEqual(validComment2.status, 201);
+  assert.strictEqual(validComment2.data.reward.pointsAwarded, 0, '2nd comment on same listing must award 0 PAW');
+  console.log('✓ Test 7: Substantive comment +5 PAW & per-listing anti-spam cap verified');
+
+  // Test 8: Daily Streak Advancement & Data-Driven Slug Badges
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  await cols.users.updateOne(
+    { email: 'alice@example.com' },
+    { $set: { last_active_date: yesterday, current_streak: 2, longest_streak: 2 } }
+  );
+  const streakDeed = await recordDeed(userAId, 'capture_animal', 15);
+  assert.strictEqual(streakDeed.currentStreak, 3, 'Streak must advance to 3');
+  assert.strictEqual(streakDeed.streakBonus, 20, 'Day 3 streak must award +20 PAW');
+
+  const aliceBadges = await cols.user_badges.find({ user_id: (await cols.users.findOne({ email: 'alice@example.com' }))._id }).toArray();
+  const slugs = new Set(aliceBadges.map((b) => b.badge_slug));
+  assert(slugs.has('first_scout'), 'Should unlock first_scout');
+  assert(slugs.has('rare_finder'), 'Should unlock rare_finder from exotic otter');
+  assert(slugs.has('three_day_spark'), 'Should unlock three_day_spark at streak 3');
+  console.log(`✓ Test 8: Daily streak progression & slug-based badges (${[...slugs].join(', ')}) verified`);
+
+  // Test 9: Geolocation Haversine & Nearby Feed Filtering
+  const farPost = await apiReq('/api/listings', {
+    method: 'POST',
+    token: tokenB,
+    body: {
+      post_kind: 'photo',
+      species_id: dogSp.species_id,
+      description: 'Dog spotted in London park',
+      photo_url: 'data:image/jpeg;base64,LONDON_DOG_PHOTO',
+      latitude: 51.5074,
+      longitude: -0.1278,
+      location_name: 'London, UK'
+    }
+  });
+  assert.strictEqual(farPost.status, 201);
+
+  const nearbyFeed = await apiReq('/api/listings?scope=nearby&lat=30.2672&lng=-97.7431&radius_km=25', {
+    token: tokenA
+  });
+  assert.strictEqual(nearbyFeed.status, 200);
+  assert(nearbyFeed.data.listings.every((l) => l.location_name !== 'London, UK'), 'Nearby 25km filter must exclude London');
+  assert(nearbyFeed.data.counts.all >= 2, 'Summary counts must be populated');
+  assert(haversineKm(30.2672, -97.7431, 51.5074, -0.1278) > 7000);
+  console.log('✓ Test 9: Global vs Nearby Haversine filtering & accurate summary counts verified');
+
+  // Test 10: Honest Fallback Verification When GEMINI_API_KEY Is Unset
+  const fallbackVerify = await verifyDeedPhoto({
+    originalPhotoUrl: 'data:image/jpeg;base64,A'.padEnd(40, 'X'),
     originalSpeciesName: 'Dog',
-    originalDescription: 'Sheru needs food near Sector 62',
-    proofPhotoUrl: 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?w=600',
+    originalDescription: 'Needs food',
+    proofPhotoUrl: 'data:image/jpeg;base64,B'.padEnd(40, 'Y'),
     proofHint: 'fed_dog.jpg',
     helpType: 'feed'
   });
-  assert.strictEqual(okProof.verified, true, 'Matching Dog proof photo should pass AI verification');
+  assert.strictEqual(fallbackVerify.verified, true);
+  assert.strictEqual(fallbackVerify.aiVerified, false, 'Must NOT claim aiVerified=true without Gemini key');
+  assert.strictEqual(fallbackVerify.verificationMode, 'community');
+  assert.strictEqual(fallbackVerify.confidence, null, 'Must NOT fabricate fake 94% AI confidence');
 
-  const badProof = await verifyDeedPhoto({
-    originalPhotoUrl: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600',
-    originalSpeciesName: 'Dog',
-    originalDescription: 'Sheru needs food near Sector 62',
-    proofPhotoUrl: 'https://images.unsplash.com/photo-1526336024174-e58f5cdd8e13?w=600',
-    proofHint: 'butterfly.jpg',
-    helpType: 'feed'
+  const heuristicClassify = await classifySpeciesWithVision({ imageUrl: 'data:image/jpeg;base64,UNKNOWN', hint: '' });
+  assert.strictEqual(heuristicClassify.aiMode, 'heuristic');
+  assert.strictEqual(heuristicClassify.needsManualConfirm, true);
+  console.log('✓ Test 10: Honest heuristic/community fallback (no fake AI confidence) verified');
+
+  // Test 11: Google Sign-In Config, Account Linking, Passwordless Login Guard, & Validation
+  delete process.env.GOOGLE_CLIENT_ID;
+  const cfgOff = await apiReq('/api/auth/config');
+  assert.strictEqual(cfgOff.status, 200);
+  assert.strictEqual(cfgOff.data.googleClientId, null);
+
+  process.env.GOOGLE_CLIENT_ID = 'test-google-client-id.apps.googleusercontent.com';
+  const cfgOn = await apiReq('/api/auth/config');
+  assert.strictEqual(cfgOn.status, 200);
+  assert.strictEqual(cfgOn.data.googleClientId, 'test-google-client-id.apps.googleusercontent.com');
+
+  const missingCredRes = await apiReq('/api/auth/google', {
+    method: 'POST',
+    body: {}
   });
-  assert.strictEqual(badProof.verified, false, 'Mismatched animal proof photo must fail AI verification');
-  console.log(`✓ Test 10: Scaled deed PawPoints (Scan ${getScanPawPoints(false)} < Feed Post ${getPostPawPoints('feed', false)} < Feed Deed ${getResolvePawPoints('feed')} < Rescue Deed ${getResolvePawPoints('rescue')}) & AI photo check verified`);
+  assert.strictEqual(missingCredRes.status, 400, 'Missing Google credential must return 400');
 
-  console.log('\n🎉 All 10 test suites PASSED successfully! 100% compliant with PBL Synopsis specifications.\n');
-  await db.close();
+  const googleNew = await findOrCreateGoogleUser({
+    googleId: 'google-sub-999',
+    email: 'googletrainer@example.com',
+    name: 'Google Trainer',
+    picture: 'https://example.com/pic.png'
+  });
+  assert.strictEqual(googleNew.auth_provider, 'google');
+  assert.strictEqual(googleNew.password_hash, null);
+
+  // Password login on Google-only account must return 401 guidance (not crash bcrypt)
+  const pwOnGoogle = await apiReq('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'googletrainer@example.com', password: 'somepassword' }
+  });
+  assert.strictEqual(pwOnGoogle.status, 401);
+  assert(pwOnGoogle.data.error.includes('Google Sign-In'), 'Must guide user to Google Sign-In');
+
+  // Linking existing email account preserves PawPoints
+  const aliceBefore = await cols.users.findOne({ email: 'alice@example.com' });
+  const aliceLinked = await findOrCreateGoogleUser({
+    googleId: 'google-sub-alice',
+    email: 'alice@example.com',
+    name: 'Alice Explorer',
+    picture: 'https://example.com/alice.png'
+  });
+  assert.strictEqual(aliceLinked.google_id, 'google-sub-alice');
+  assert.strictEqual(aliceLinked.auth_provider, 'hybrid');
+  assert.strictEqual(aliceLinked.paw_points, aliceBefore.paw_points, 'Linking Google must preserve existing PawPoints');
+  delete process.env.GOOGLE_CLIENT_ID;
+  console.log('✓ Test 11: Google Sign-In config, linking, & passwordless guard verified');
+
+  console.log('\n🎉 All 11 MongoDB & Economy test suites PASSED!\n');
+  await testDb.dropDatabase();
+  if (server) await new Promise((r) => server.close(r));
+  await closeDatabase();
   process.exit(0);
 } catch (err) {
   console.error('\n❌ Test failed:', err);
-  await db.close();
+  if (server) await new Promise((r) => server.close(r));
+  await closeDatabase().catch(() => {});
   process.exit(1);
 }

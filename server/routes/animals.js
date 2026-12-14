@@ -1,26 +1,49 @@
 import express from 'express';
-import db from '../db.js';
+import { collections } from '../db.js';
+import { authMiddleware } from '../auth.js';
 
 const router = express.Router();
 
-router.get('/', async (req, res) => {
+router.get('/', authMiddleware, async (req, res) => {
   try {
-    const animals = await db.query(`
-      SELECT 
-        a.*,
-        s.name AS species_name,
-        s.category AS species_category,
-        s.icon AS species_icon,
-        u.name AS first_captured_by_name,
-        (SELECT COUNT(*) FROM Captures c WHERE c.animal_id = a.animal_id) AS capture_count
-      FROM Animals a
-      JOIN Species s ON a.species_id = s.species_id
-      LEFT JOIN Users u ON a.first_captured_by = u.user_id
-      ORDER BY a.created_at DESC
-    `);
+    const cols = await collections();
+    const [animals, speciesList, users, captureAgg] = await Promise.all([
+      cols.animals.find({}).sort({ created_at: -1 }).limit(200).toArray(),
+      cols.species.find({}).toArray(),
+      cols.users.find({}, { projection: { name: 1 } }).toArray(),
+      cols.captures.aggregate([
+        { $group: { _id: '$animal_id', count: { $sum: 1 } } }
+      ]).toArray()
+    ]);
 
-    return res.json(animals);
+    const spMap = new Map(speciesList.map((s) => [s.species_id, s]));
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+    const capMap = new Map(captureAgg.map((c) => [String(c._id), c.count]));
+
+    const result = animals.map((a) => {
+      const sp = spMap.get(a.species_id);
+      const u = a.first_captured_by ? userMap.get(String(a.first_captured_by)) : null;
+      return {
+        animal_id: String(a._id),
+        species_id: a.species_id,
+        nickname: a.nickname,
+        photo_url: a.photo_url,
+        latitude: a.latitude ?? null,
+        longitude: a.longitude ?? null,
+        location_name: a.location_name || '',
+        created_at: a.created_at,
+        species_name: sp?.name || 'Animal',
+        species_category: sp?.category || 'Mammal',
+        species_rarity: sp?.rarity || 'common',
+        species_icon: sp?.icon || '🐾',
+        first_captured_by_name: u?.name || 'Explorer',
+        capture_count: capMap.get(String(a._id)) || 1
+      };
+    });
+
+    return res.json(result);
   } catch (err) {
+    console.error('Animals error:', err);
     return res.status(500).json({ error: 'Failed to fetch animals' });
   }
 });

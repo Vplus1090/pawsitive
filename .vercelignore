@@ -3,3 +3,5 @@ node_modules
 server/pawsitive.db
 server/uploads
 test
+*.pdf
+*.mp4

@@ -42,9 +42,8 @@ console.log(`
 \x1b[32m |  __/| (_| |\\ V  V /\\__ \\ | |_| |\\ V /  __/ \x1b[0m
 \x1b[32m |_|    \\__,_| \\_/\\_/ |___/_|\\__|_| \\_/ \\___| \x1b[0m
                                               
-\x1b[1m🐾 Community Animal Welfare & Pokédex Mobile App\x1b[0m
-\x1b[90m   Jaypee Institute of Information Technology (JIIT), Sector 62\x1b[0m
-\x1b[90m   Database Systems & Web Lab (15B17CI372)\x1b[0m
+\x1b[1m🐾 Global Community Animal Welfare & Wildlife Pokédex App\x1b[0m
+\x1b[90m   MongoDB + Gemini Vision AI · Borderless Community Network\x1b[0m
 ─────────────────────────────────────────────────────────────
 \x1b[36m📱 Phone Ports & Web Access:\x1b[0m
   ➜  \x1b[1mLocal Browser:\x1b[0m   \x1b[32mhttp://localhost:${PORT}\x1b[0m
