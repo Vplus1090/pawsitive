@@ -1,29 +1,39 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Eye, EyeOff, Upload, LogIn, UserPlus, AlertTriangle, Globe, MapPin } from 'lucide-react';
+import { AlertTriangle, Globe, Camera, Radar, Sparkles } from 'lucide-react';
 import { PixelAnimalSprite, PixelHabitatBg } from './PixelSprites';
-import { TRAINER_SPRITE_PRESETS } from '../../shared/trainerSprites';
 import { api } from '../api';
 import { fx } from '../utils/retroFeedback';
-import { compressImageFile } from '../utils/imageCompress';
-import { requestCurrentLocation } from '../utils/geolocation';
+
+function PixelGoogleIcon({ className = 'w-4 h-4' }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="5" y="1" width="6" height="2" fill="#d7ee96" />
+      <rect x="3" y="3" width="2" height="2" fill="#d7ee96" />
+      <rect x="11" y="3" width="2" height="2" fill="#d7ee96" />
+      <rect x="1" y="5" width="2" height="6" fill="#d7ee96" />
+      <rect x="3" y="11" width="2" height="2" fill="#d7ee96" />
+      <rect x="5" y="13" width="6" height="2" fill="#d7ee96" />
+      <rect x="11" y="11" width="2" height="2" fill="#d7ee96" />
+      <rect x="13" y="7" width="2" height="4" fill="#d7ee96" />
+      <rect x="8" y="7" width="5" height="2" fill="#edf7c8" />
+    </svg>
+  );
+}
 
 export default function LoginPage({ onSuccess }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState(() => localStorage.getItem('pawsitive_saved_email') || '');
-  const [password, setPassword] = useState('');
-  const [rememberLogin, setRememberLogin] = useState(true);
-  const [location, setLocation] = useState('');
-  const [homeCoords, setHomeCoords] = useState({ lat: null, lng: null });
-  const [detectingLoc, setDetectingLoc] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState(TRAINER_SPRITE_PRESETS[0].url);
-  const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
   const [googleClientId, setGoogleClientId] = useState(null);
-  const [googleConfigLoaded, setGoogleConfigLoaded] = useState(false);
-  const googleBtnRef = useRef(null);
+  const [gsiReady, setGsiReady] = useState(false);
+  const [configLoaded, setConfigLoaded] = useState(false);
+
+  const tokenClientRef = useRef(null);
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
 
@@ -33,29 +43,36 @@ export default function LoginPage({ onSuccess }) {
       .then((cfg) => {
         if (!cancelled) {
           setGoogleClientId(cfg?.googleClientId || null);
-          setGoogleConfigLoaded(true);
+          setConfigLoaded(true);
         }
       })
       .catch(() => {
-        if (!cancelled) setGoogleConfigLoaded(true);
+        if (!cancelled) setConfigLoaded(true);
       });
     return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
-    if (!googleClientId || !googleBtnRef.current) return;
+    if (!googleClientId) return;
 
     let cancelled = false;
-    const renderGoogleButton = () => {
-      if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return;
-      window.google.accounts.id.initialize({
+    const initTokenClient = () => {
+      if (cancelled || !window.google?.accounts?.oauth2) return;
+      tokenClientRef.current = window.google.accounts.oauth2.initTokenClient({
         client_id: googleClientId,
-        callback: async (response) => {
-          if (!response?.credential) return;
-          setErrorMsg('');
-          setIsSubmitting(true);
+        scope: 'openid email profile',
+        callback: async (tokenResponse) => {
+          if (tokenResponse?.error || !tokenResponse?.access_token) {
+            setIsSubmitting(false);
+            if (tokenResponse?.error && tokenResponse.error !== 'popup_closed_by_user') {
+              fx.error();
+              setErrorMsg(tokenResponse.error_description || 'Google sign-in was cancelled.');
+            }
+            return;
+          }
+
           try {
-            const data = await api.loginWithGoogle(response.credential);
+            const data = await api.loginWithGoogle({ access_token: tokenResponse.access_token });
             fx.success();
             onSuccessRef.current?.(data.user);
           } catch (err) {
@@ -64,30 +81,27 @@ export default function LoginPage({ onSuccess }) {
           } finally {
             setIsSubmitting(false);
           }
+        },
+        error_callback: () => {
+          setIsSubmitting(false);
+          fx.error();
+          setErrorMsg('Popup closed or blocked. Please allow popups and try again.');
         }
       });
-
-      googleBtnRef.current.innerHTML = '';
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: 'outline',
-        size: 'large',
-        width: 310,
-        shape: 'rectangular',
-        text: 'continue_with'
-      });
+      setGsiReady(true);
     };
 
-    if (window.google?.accounts?.id) {
-      renderGoogleButton();
+    if (window.google?.accounts?.oauth2) {
+      initTokenClient();
       return () => { cancelled = true; };
     }
 
     const existingScript = document.querySelector('script[data-pawsitive-gsi="1"]');
     if (existingScript) {
-      existingScript.addEventListener('load', renderGoogleButton);
+      existingScript.addEventListener('load', initTokenClient);
       return () => {
         cancelled = true;
-        existingScript.removeEventListener('load', renderGoogleButton);
+        existingScript.removeEventListener('load', initTokenClient);
       };
     }
 
@@ -96,7 +110,10 @@ export default function LoginPage({ onSuccess }) {
     script.async = true;
     script.defer = true;
     script.dataset.pawsitiveGsi = '1';
-    script.onload = renderGoogleButton;
+    script.onload = initTokenClient;
+    script.onerror = () => {
+      if (!cancelled) setErrorMsg('Could not load Google Sign-In script.');
+    };
     document.head.appendChild(script);
 
     return () => {
@@ -104,156 +121,61 @@ export default function LoginPage({ onSuccess }) {
     };
   }, [googleClientId]);
 
-  const handleAvatarUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    fx.tap();
-    try {
-      const compressed = await compressImageFile(file, { maxWidth: 320, maxHeight: 320, quality: 0.8 });
-      setAvatarUrl(compressed);
-    } catch {
-      setErrorMsg('Could not read avatar image.');
-    }
-  };
-
-  const handleDetectLocation = async () => {
-    fx.tap();
-    setDetectingLoc(true);
-    try {
-      const loc = await requestCurrentLocation();
-      setHomeCoords({ lat: loc.lat, lng: loc.lng });
-      if (loc.locationName) setLocation(loc.locationName);
-    } catch (err) {
-      setErrorMsg(err.message || 'Could not detect location; enter your city manually.');
-    } finally {
-      setDetectingLoc(false);
-    }
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleGoogleSignIn = () => {
     setErrorMsg('');
-
-    if (mode === 'login') {
-      if (!email.trim() || !password) {
-        fx.error();
-        setErrorMsg('Enter registered email and password.');
-        return;
-      }
-    } else {
-      if (name.trim().length < 2) {
-        fx.error();
-        setErrorMsg('Name must be at least 2 characters.');
-        return;
-      }
-      if (!email.includes('@')) {
-        fx.error();
-        setErrorMsg('Enter a valid email address.');
-        return;
-      }
-      if (password.length < 8) {
-        fx.error();
-        setErrorMsg('Password must be at least 8 characters.');
-        return;
-      }
-    }
-
-    setIsSubmitting(true);
-    try {
-      const data = mode === 'login'
-        ? await api.login(email.trim(), password)
-        : await api.register({
-            name: name.trim(),
-            email: email.trim(),
-            password,
-            location: location.trim(),
-            home_lat: homeCoords.lat,
-            home_lng: homeCoords.lng,
-            avatarUrl
-          });
-
-      if (rememberLogin) {
-        localStorage.setItem('pawsitive_saved_email', email.trim());
-      } else {
-        localStorage.removeItem('pawsitive_saved_email');
-      }
-
-      fx.success();
-      if (onSuccess) onSuccess(data.user);
-    } catch (err) {
+    fx.tap();
+    if (!tokenClientRef.current) {
       fx.error();
-      setErrorMsg(err.message || (mode === 'login' ? 'Sign in failed' : 'Create account failed'));
-    } finally {
-      setIsSubmitting(false);
+      setErrorMsg('Google Sign-In is still initializing. Please try again in a moment.');
+      return;
     }
+    setIsSubmitting(true);
+    tokenClientRef.current.requestAccessToken({ prompt: 'select_account' });
   };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col font-silkscreen anim-tab-enter">
       {/* Upper Habitat Hero */}
-      <div className="flex-1 min-h-[140px] bg-[#e3f4ae] px-4 pt-4 pb-5 relative overflow-hidden flex flex-col justify-between">
+      <div className="flex-1 min-h-[180px] bg-[#e3f4ae] px-4 pt-5 pb-6 relative overflow-hidden flex flex-col justify-between">
         <PixelHabitatBg className="absolute inset-0 w-full h-full pointer-events-none" />
-        <div className="relative z-10 space-y-2 text-[#142211]">
+        <div className="relative z-10 space-y-2.5 text-[#142211]">
           <span className="inline-flex items-center gap-1 bg-[#142211] text-[#d7ee96] px-2.5 py-0.5 rounded-lg text-[8px] font-bold">
             <Globe className="w-2.5 h-2.5" /> GLOBAL ANIMAL DEX
           </span>
-          <h1 className="font-press-start text-base leading-snug text-[#142211]">
+          <h1 className="font-press-start text-lg leading-snug text-[#142211]">
             TRAINER GATE
           </h1>
-          <p className="text-xs font-pixelify text-[#22381c] leading-snug max-w-[240px]">
-            Spot wildlife anywhere, help local animals, and earn verified PawPoints.
+          <p className="text-xs font-pixelify text-[#22381c] leading-snug max-w-[250px]">
+            Spot wildlife anywhere, coordinate local care, and earn verified PawPoints.
           </p>
         </div>
 
-        <div className="relative z-10 flex items-end justify-end gap-2 pt-2">
-          <PixelAnimalSprite species="Cat" className="w-16 h-16 flex-shrink-0 opacity-95 anim-sprite-idle" />
-          <PixelAnimalSprite species="Dog" className="w-24 h-24 flex-shrink-0 anim-sprite-idle" />
+        <div className="relative z-10 flex items-end justify-end gap-2 pt-4">
+          <PixelAnimalSprite species="Cat" className="w-20 h-20 flex-shrink-0 opacity-95 anim-sprite-idle" />
+          <PixelAnimalSprite species="Dog" className="w-28 h-28 flex-shrink-0 anim-sprite-idle" />
         </div>
       </div>
 
-      {/* Bottom Auth Sheet */}
-      <div className="flex-shrink-0 max-h-[76%] flex flex-col bg-[#142211] pt-[2px] sheet-16bit-clip">
-        <div className="flex-1 min-h-0 flex flex-col bg-[#7d9b3b] pt-[3px] sheet-16bit-clip">
-          <div className="flex-1 min-h-0 flex flex-col bg-[#2b4220] pt-[3px] sheet-16bit-clip">
-            <div className="flex-1 min-h-0 overflow-y-auto bg-[#142211] px-3 pt-4 pb-3 flex flex-col sheet-16bit-clip">
-              <div className="gb-card p-3.5 space-y-3 anim-sheet-up">
-                {/* Google Sign-In Block */}
-                {googleClientId ? (
-                  <div className="space-y-2">
-                    <div ref={googleBtnRef} className="w-full flex justify-center min-h-[40px]" />
-                    <div className="flex items-center gap-2 text-[8px] text-[#306230]">
-                      <div className="flex-1 h-[1px] bg-[#9bbc0f]" />
-                      <span>OR EMAIL</span>
-                      <div className="flex-1 h-[1px] bg-[#9bbc0f]" />
-                    </div>
+      {/* Bottom 16-Bit Beveled Auth Sheet */}
+      <div className="flex-shrink-0 flex flex-col bg-[#142211] pt-[2px] sheet-16bit-clip">
+        <div className="flex flex-col bg-[#7d9b3b] pt-[3px] sheet-16bit-clip">
+          <div className="flex flex-col bg-[#2b4220] pt-[3px] sheet-16bit-clip">
+            <div className="bg-[#142211] px-3 pt-4 pb-5 flex flex-col sheet-16bit-clip">
+              <div className="gb-card p-4 space-y-3.5 anim-sheet-up">
+                {/* 3-Chip 8-Bit Highlight Strip */}
+                <div className="grid grid-cols-3 gap-1.5 text-[8px] text-[#142211]">
+                  <div className="gb-input py-1.5 px-1 flex flex-col items-center gap-1 text-center">
+                    <Camera className="w-3.5 h-3.5 text-[#306230]" />
+                    <span>SCAN DEX</span>
                   </div>
-                ) : googleConfigLoaded ? (
-                  <div className="bg-[#edf7c8] border border-[#7d9b3b] rounded-xl px-2.5 py-1.5 text-[9px] text-[#306230] text-center font-pixelify">
-                    Set <code className="font-bold">GOOGLE_CLIENT_ID</code> in <code className="font-bold">.env</code> to enable Google Sign-In
+                  <div className="gb-input py-1.5 px-1 flex flex-col items-center gap-1 text-center">
+                    <Radar className="w-3.5 h-3.5 text-[#306230]" />
+                    <span>AID FEED</span>
                   </div>
-                ) : null}
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => { fx.tap(); setMode('login'); setErrorMsg(''); }}
-                    className={`py-2 text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-                      mode === 'login' ? 'gb-btn-dark' : 'gb-btn'
-                    }`}
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>SIGN IN</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { fx.tap(); setMode('register'); setErrorMsg(''); }}
-                    className={`py-2 text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-                      mode === 'register' ? 'gb-btn-dark' : 'gb-btn'
-                    }`}
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>CREATE</span>
-                  </button>
+                  <div className="gb-input py-1.5 px-1 flex flex-col items-center gap-1 text-center">
+                    <Sparkles className="w-3.5 h-3.5 text-[#306230]" />
+                    <span>EARN PAW</span>
+                  </div>
                 </div>
 
                 {errorMsg && (
@@ -263,128 +185,33 @@ export default function LoginPage({ onSuccess }) {
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-2.5">
-                  {mode === 'register' && (
-                    <>
-                      <div className="space-y-1">
-                        <label className="text-[9px] text-[#142211] block">Trainer Sprite</label>
-                        <div className="flex items-center gap-2">
-                          {TRAINER_SPRITE_PRESETS.map((preset) => (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              onClick={() => { fx.tap(); setAvatarUrl(preset.url); }}
-                              title={preset.label}
-                              className={`w-10 h-10 p-[2px] pixel-circle cursor-pointer transition ${
-                                avatarUrl === preset.url ? 'bg-[#142211] scale-105' : 'bg-[#7d9b3b] opacity-80'
-                              }`}
-                            >
-                              <img src={preset.url} alt={preset.label} className="w-full h-full object-cover pixel-circle" />
-                            </button>
-                          ))}
-                          <label className="gb-btn px-2 py-1.5 text-[8px] cursor-pointer flex items-center gap-1 ml-auto">
-                            <Upload className="w-3 h-3" />
-                            <span>Photo</span>
-                            <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
-                          </label>
-                        </div>
-                      </div>
-
-                      <div className="space-y-0.5">
-                        <label className="text-[9px] text-[#142211] block">Full Name</label>
-                        <input
-                          type="text"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="Enter your name"
-                          className="gb-input w-full px-2.5 py-2 text-xs font-pixelify focus:outline-none"
-                          required
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  <div className="space-y-0.5">
-                    <label className="text-[9px] text-[#142211] block">Email</label>
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="gb-input w-full px-2.5 py-2 text-xs font-pixelify focus:outline-none"
-                      autoComplete="email"
-                      required
-                    />
+                {!configLoaded ? (
+                  <div className="gb-btn-dark w-full py-3 text-[10px] text-center opacity-70">
+                    CONNECTING...
                   </div>
-
-                  <div className="space-y-0.5">
-                    <label className="text-[9px] text-[#142211] block">Password</label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder={mode === 'login' ? 'Enter password' : 'Min 8 characters'}
-                        className="gb-input w-full px-2.5 py-2 pr-9 text-xs font-pixelify focus:outline-none"
-                        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                        required
-                      />
-                      <button
-                        type="button"
-                        onClick={() => { fx.tap(); setShowPassword(p => !p); }}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#306230] cursor-pointer"
-                        aria-label="Toggle password"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
+                ) : !googleClientId ? (
+                  <div className="bg-[#142211] border-2 border-[#7d9b3b] rounded-xl px-3 py-2.5 text-[9px] text-[#f7c873] text-center font-pixelify">
+                    Google Sign-In is not configured on the server (`GOOGLE_CLIENT_ID` missing).
                   </div>
-
-                  {mode === 'register' && (
-                    <div className="space-y-0.5">
-                      <label className="text-[9px] text-[#142211] block">City / Area (optional)</label>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          value={location}
-                          onChange={(e) => setLocation(e.target.value)}
-                          placeholder="e.g. Austin, London, Mumbai"
-                          className="gb-input flex-1 px-2.5 py-2 text-xs font-pixelify focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleDetectLocation}
-                          disabled={detectingLoc}
-                          className="gb-btn px-2 py-2 text-[9px] flex items-center gap-1 cursor-pointer flex-shrink-0"
-                          title="Detect my city"
-                        >
-                          <MapPin className="w-3.5 h-3.5" />
-                          <span>{detectingLoc ? '...' : 'GPS'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  <label className="flex items-center gap-2 text-[9px] text-[#142211] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={rememberLogin}
-                      onChange={(e) => { fx.tap(); setRememberLogin(e.target.checked); }}
-                      className="w-3.5 h-3.5 accent-[#142211] cursor-pointer"
-                    />
-                    <span>Remember email</span>
-                  </label>
-
+                ) : (
                   <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="gb-btn-dark w-full py-2.5 text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    disabled={isSubmitting || !gsiReady}
+                    className="gb-btn-dark w-full py-3 px-4 text-[11px] font-bold flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-55 hover:brightness-110 transition"
                   >
-                    {isSubmitting
-                      ? 'VERIFYING...'
-                      : (mode === 'login' ? 'ENTER PAWSITIVE' : 'CREATE TRAINER')}
+                    <PixelGoogleIcon className="w-4 h-4 flex-shrink-0" />
+                    <span>
+                      {isSubmitting
+                        ? 'SIGNING IN...'
+                        : (!gsiReady ? 'LOADING GOOGLE...' : 'CONTINUE WITH GOOGLE')}
+                    </span>
                   </button>
-                </form>
+                )}
+
+                <p className="text-[9px] text-[#306230] text-center font-pixelify">
+                  One-tap Google access · Instant trainer card
+                </p>
               </div>
             </div>
           </div>

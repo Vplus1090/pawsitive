@@ -39,11 +39,12 @@ export const api = {
     return parseJsonOrThrow(res, 'Failed to fetch auth config');
   },
 
-  async loginWithGoogle(credential) {
+  async loginWithGoogle(payload) {
+    const body = typeof payload === 'string' ? { credential: payload } : payload;
     const res = await fetch(`${API_BASE}/auth/google`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ credential })
+      body: JSON.stringify(body)
     });
     const data = await parseJsonOrThrow(res, 'Google sign-in failed');
     localStorage.setItem('pawsitive_token', data.token);

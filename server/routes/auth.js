@@ -95,33 +95,63 @@ router.post('/google', authLimiter, async (req, res) => {
       return res.status(503).json({ error: 'Google Sign-In is not configured on the server' });
     }
 
-    const { credential } = req.body || {};
-    if (!credential || typeof credential !== 'string') {
-      return res.status(400).json({ error: 'Google ID token credential is required' });
-    }
+    const { credential, access_token } = req.body || {};
+    let googleProfile = null;
 
-    const client = new OAuth2Client(clientId);
-    let ticket;
-    try {
-      ticket = await client.verifyIdToken({
-        idToken: credential,
-        audience: clientId
+    if (credential && typeof credential === 'string') {
+      const client = new OAuth2Client(clientId);
+      let ticket;
+      try {
+        ticket = await client.verifyIdToken({
+          idToken: credential,
+          audience: clientId
+        });
+      } catch {
+        return res.status(401).json({ error: 'Invalid or expired Google credential' });
+      }
+      const payload = ticket.getPayload();
+      if (!payload?.email || !payload?.email_verified) {
+        return res.status(401).json({ error: 'Google account email must be verified' });
+      }
+      googleProfile = {
+        googleId: payload.sub,
+        email: payload.email,
+        name: payload.name,
+        picture: payload.picture
+      };
+    } else if (access_token && typeof access_token === 'string') {
+      const tokenInfoRes = await fetch(
+        `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(access_token)}`
+      );
+      if (!tokenInfoRes.ok) {
+        return res.status(401).json({ error: 'Invalid or expired Google access token' });
+      }
+      const tokenInfo = await tokenInfoRes.json();
+      if (tokenInfo.aud !== clientId) {
+        return res.status(401).json({ error: 'Google token audience mismatch' });
+      }
+
+      const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${access_token}` }
       });
-    } catch {
-      return res.status(401).json({ error: 'Invalid or expired Google credential' });
+      if (!userInfoRes.ok) {
+        return res.status(401).json({ error: 'Failed to fetch Google user profile' });
+      }
+      const profile = await userInfoRes.json();
+      if (!profile?.sub || !profile?.email || !profile?.email_verified) {
+        return res.status(401).json({ error: 'Verified Google email is required' });
+      }
+      googleProfile = {
+        googleId: profile.sub,
+        email: profile.email,
+        name: profile.name,
+        picture: profile.picture
+      };
+    } else {
+      return res.status(400).json({ error: 'Google credential or access_token is required' });
     }
 
-    const payload = ticket.getPayload();
-    if (!payload?.email || !payload?.email_verified) {
-      return res.status(401).json({ error: 'Google account email must be verified' });
-    }
-
-    const user = await findOrCreateGoogleUser({
-      googleId: payload.sub,
-      email: payload.email,
-      name: payload.name,
-      picture: payload.picture
-    });
+    const user = await findOrCreateGoogleUser(googleProfile);
 
     const safeUser = formatUserResponse(user);
     const token = signToken(safeUser);
