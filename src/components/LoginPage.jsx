@@ -1,8 +1,106 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AlertTriangle, Globe, Camera, Radar, Sparkles } from 'lucide-react';
-import { PixelAnimalSprite, PixelHabitatBg } from './PixelSprites';
+import { AlertTriangle } from 'lucide-react';
+import { PixelAnimalSprite } from './PixelSprites';
 import { api } from '../api';
 import { fx } from '../utils/retroFeedback';
+
+function PixelTitleScene({ className = '' }) {
+  return (
+    <svg
+      viewBox="0 0 160 190"
+      preserveAspectRatio="xMidYMid slice"
+      shapeRendering="crispEdges"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Sky gradient bands */}
+      <rect x="0" y="0" width="160" height="48" fill="#e3f4ae" />
+      <rect x="0" y="48" width="160" height="36" fill="#d9ef9c" />
+      <rect x="0" y="84" width="160" height="24" fill="#cfe98c" />
+
+      {/* Pixel Sun */}
+      <rect x="122" y="14" width="16" height="16" fill="#edf7c8" />
+      <rect x="124" y="12" width="12" height="20" fill="#edf7c8" />
+      <rect x="120" y="16" width="20" height="12" fill="#edf7c8" />
+      <rect x="125" y="17" width="10" height="10" fill="#f7e38d" />
+
+      {/* Clouds */}
+      <rect x="12" y="20" width="22" height="4" fill="#f2fade" />
+      <rect x="16" y="17" width="14" height="3" fill="#f2fade" />
+      <rect x="10" y="22" width="26" height="2" fill="#f2fade" />
+
+      <rect x="64" y="54" width="24" height="4" fill="#f2fade" />
+      <rect x="69" y="51" width="14" height="3" fill="#f2fade" />
+      <rect x="61" y="56" width="30" height="2" fill="#f2fade" />
+
+      <rect x="118" y="42" width="18" height="3" fill="#f2fade" />
+      <rect x="122" y="40" width="10" height="2" fill="#f2fade" />
+
+      {/* Distant Rolling Hills */}
+      <rect x="0" y="96" width="160" height="24" fill="#c2df7b" />
+      <rect x="6" y="90" width="44" height="6" fill="#c2df7b" />
+      <rect x="16" y="86" width="24" height="4" fill="#c2df7b" />
+      <rect x="92" y="88" width="58" height="8" fill="#c2df7b" />
+      <rect x="108" y="83" width="28" height="5" fill="#c2df7b" />
+
+      {/* Midground Ridge */}
+      <rect x="0" y="112" width="160" height="20" fill="#b4d569" />
+      <rect x="44" y="106" width="56" height="6" fill="#b4d569" />
+      <rect x="58" y="102" width="28" height="4" fill="#b4d569" />
+
+      {/* Left Pixel Tree */}
+      <rect x="14" y="104" width="4" height="16" fill="#5b6e30" />
+      <rect x="8" y="94" width="16" height="10" fill="#7d9b3b" />
+      <rect x="10" y="88" width="12" height="6" fill="#7d9b3b" />
+      <rect x="12" y="85" width="8" height="3" fill="#95b54b" />
+      <rect x="10" y="91" width="8" height="4" fill="#95b54b" />
+
+      {/* Left Small Bush */}
+      <rect x="28" y="114" width="14" height="6" fill="#7d9b3b" />
+      <rect x="31" y="111" width="8" height="3" fill="#95b54b" />
+
+      {/* Right Pixel Tree */}
+      <rect x="140" y="100" width="4" height="18" fill="#5b6e30" />
+      <rect x="133" y="88" width="18" height="12" fill="#7d9b3b" />
+      <rect x="136" y="82" width="12" height="6" fill="#7d9b3b" />
+      <rect x="138" y="79" width="8" height="3" fill="#95b54b" />
+      <rect x="135" y="86" width="8" height="4" fill="#95b54b" />
+
+      {/* Right Small Bush */}
+      <rect x="118" y="113" width="14" height="6" fill="#7d9b3b" />
+      <rect x="121" y="110" width="8" height="3" fill="#95b54b" />
+
+      {/* Foreground Meadow */}
+      <rect x="0" y="120" width="160" height="3" fill="#9ec052" />
+      <rect x="0" y="123" width="160" height="67" fill="#c1de79" />
+
+      {/* Grass Tufts */}
+      <rect x="12" y="132" width="2" height="3" fill="#9ec052" />
+      <rect x="15" y="133" width="2" height="2" fill="#9ec052" />
+      <rect x="46" y="128" width="2" height="3" fill="#9ec052" />
+      <rect x="49" y="129" width="2" height="2" fill="#9ec052" />
+      <rect x="106" y="127" width="2" height="3" fill="#9ec052" />
+      <rect x="138" y="136" width="2" height="3" fill="#9ec052" />
+      <rect x="141" y="137" width="2" height="2" fill="#9ec052" />
+      <rect x="26" y="164" width="3" height="2" fill="#add05c" />
+      <rect x="128" y="168" width="4" height="2" fill="#add05c" />
+      <rect x="78" y="176" width="5" height="2" fill="#add05c" />
+
+      {/* Pixel Wildflowers */}
+      <rect x="22" y="146" width="2" height="2" fill="#f7e38d" />
+      <rect x="22" y="148" width="2" height="2" fill="#7d9b3b" />
+
+      <rect x="54" y="152" width="2" height="2" fill="#edf7c8" />
+      <rect x="54" y="154" width="2" height="2" fill="#7d9b3b" />
+
+      <rect x="114" y="144" width="2" height="2" fill="#f7e38d" />
+      <rect x="114" y="146" width="2" height="2" fill="#7d9b3b" />
+
+      <rect x="144" y="156" width="2" height="2" fill="#edf7c8" />
+      <rect x="144" y="158" width="2" height="2" fill="#7d9b3b" />
+    </svg>
+  );
+}
 
 function PixelGoogleIcon({ className = 'w-4 h-4' }) {
   return (
@@ -136,48 +234,61 @@ export default function LoginPage({ onSuccess }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col font-silkscreen anim-tab-enter">
       {/* Upper Habitat Hero */}
-      <div className="flex-1 min-h-[180px] bg-[#e3f4ae] px-4 pt-5 pb-6 relative overflow-hidden flex flex-col justify-between">
-        <PixelHabitatBg className="absolute inset-0 w-full h-full pointer-events-none" />
-        <div className="relative z-10 space-y-2.5 text-[#142211]">
-          <span className="inline-flex items-center gap-1 bg-[#142211] text-[#d7ee96] px-2.5 py-0.5 rounded-lg text-[8px] font-bold">
-            <Globe className="w-2.5 h-2.5" /> GLOBAL ANIMAL DEX
-          </span>
-          <h1 className="font-press-start text-lg leading-snug text-[#142211]">
-            TRAINER GATE
+      <div className="flex-1 min-h-[240px] bg-[#e3f4ae] px-5 pt-[max(3.25rem,env(safe-area-inset-top))] pb-9 relative overflow-hidden flex flex-col justify-between">
+        <PixelTitleScene className="absolute inset-0 w-full h-full pointer-events-none" />
+
+        {/* Title Lockup */}
+        <div className="relative z-10 flex flex-col items-center text-center mt-2">
+          <h1 className="font-press-start text-2xl leading-relaxed text-[#142211] tracking-wider drop-shadow-[0_2px_0_#edf7c8]">
+            PAWSITIVE
           </h1>
-          <p className="text-xs font-pixelify text-[#22381c] leading-snug max-w-[250px]">
-            Spot wildlife anywhere, coordinate local care, and earn verified PawPoints.
+          <p className="mt-1.5 text-lg font-pixelify font-semibold text-[#1f3618] tracking-wide">
+            Spot. Care. Earn.
           </p>
         </div>
 
-        <div className="relative z-10 flex items-end justify-end gap-2 pt-4">
-          <PixelAnimalSprite species="Cat" className="w-20 h-20 flex-shrink-0 opacity-95 anim-sprite-idle" />
-          <PixelAnimalSprite species="Dog" className="w-28 h-28 flex-shrink-0 anim-sprite-idle" />
+        {/* Midground Flying Critter */}
+        <div className="relative z-10 flex justify-center -my-2">
+          <div className="translate-x-14 -translate-y-2">
+            <PixelAnimalSprite
+              species="Butterfly"
+              className="w-10 h-10 anim-sprite-idle [animation-delay:200ms]"
+            />
+          </div>
+        </div>
+
+        {/* Foreground Meadow Companions */}
+        <div className="relative z-10 flex items-end justify-center gap-3 pb-1">
+          <div className="flex flex-col items-center -mr-1">
+            <PixelAnimalSprite
+              species="Rabbit"
+              className="w-16 h-16 flex-shrink-0 anim-sprite-idle [animation-delay:650ms]"
+            />
+            <div className="w-10 h-1.5 bg-[#9bbc4f] rounded-full -mt-1 opacity-80" />
+          </div>
+          <div className="flex flex-col items-center">
+            <PixelAnimalSprite
+              species="Cat"
+              className="w-22 h-22 flex-shrink-0 anim-sprite-idle"
+            />
+            <div className="w-14 h-1.5 bg-[#9bbc4f] rounded-full -mt-1 opacity-80" />
+          </div>
+          <div className="flex flex-col items-center">
+            <PixelAnimalSprite
+              species="Dog"
+              className="w-28 h-28 flex-shrink-0 anim-sprite-idle [animation-delay:400ms]"
+            />
+            <div className="w-18 h-2 bg-[#9bbc4f] rounded-full -mt-1 opacity-80" />
+          </div>
         </div>
       </div>
 
       {/* Bottom 16-Bit Beveled Auth Sheet */}
-      <div className="flex-shrink-0 flex flex-col bg-[#142211] pt-[2px] sheet-16bit-clip">
+      <div className="flex-shrink-0 -mt-5 relative z-10 flex flex-col bg-[#142211] pt-[2px] sheet-16bit-clip">
         <div className="flex flex-col bg-[#7d9b3b] pt-[3px] sheet-16bit-clip">
           <div className="flex flex-col bg-[#2b4220] pt-[3px] sheet-16bit-clip">
-            <div className="bg-[#142211] px-3 pt-4 pb-5 flex flex-col sheet-16bit-clip">
-              <div className="gb-card p-4 space-y-3.5 anim-sheet-up">
-                {/* 3-Chip 8-Bit Highlight Strip */}
-                <div className="grid grid-cols-3 gap-1.5 text-[8px] text-[#142211]">
-                  <div className="gb-input py-1.5 px-1 flex flex-col items-center gap-1 text-center">
-                    <Camera className="w-3.5 h-3.5 text-[#306230]" />
-                    <span>SCAN DEX</span>
-                  </div>
-                  <div className="gb-input py-1.5 px-1 flex flex-col items-center gap-1 text-center">
-                    <Radar className="w-3.5 h-3.5 text-[#306230]" />
-                    <span>AID FEED</span>
-                  </div>
-                  <div className="gb-input py-1.5 px-1 flex flex-col items-center gap-1 text-center">
-                    <Sparkles className="w-3.5 h-3.5 text-[#306230]" />
-                    <span>EARN PAW</span>
-                  </div>
-                </div>
-
+            <div className="bg-[#142211] px-3.5 pt-4 pb-5 flex flex-col sheet-16bit-clip">
+              <div className="gb-card p-3.5 space-y-3 anim-sheet-up">
                 {errorMsg && (
                   <div className="bg-[#142211] border-2 border-[#7d9b3b] rounded-xl px-2.5 py-2 flex items-center gap-2 text-[9px] text-[#f7c873]">
                     <AlertTriangle className="w-4 h-4 flex-shrink-0" />
@@ -186,7 +297,7 @@ export default function LoginPage({ onSuccess }) {
                 )}
 
                 {!configLoaded ? (
-                  <div className="gb-btn-dark w-full py-3 text-[10px] text-center opacity-70">
+                  <div className="gb-btn-dark w-full py-3.5 font-pixelify font-bold text-[15px] tracking-wider text-center opacity-70">
                     CONNECTING...
                   </div>
                 ) : !googleClientId ? (
@@ -198,7 +309,7 @@ export default function LoginPage({ onSuccess }) {
                     type="button"
                     onClick={handleGoogleSignIn}
                     disabled={isSubmitting || !gsiReady}
-                    className="gb-btn-dark w-full py-3 px-4 text-[11px] font-bold flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-55 hover:brightness-110 transition"
+                    className="gb-btn-dark w-full py-3.5 px-4 font-pixelify font-bold text-[15px] tracking-wider flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-55 hover:brightness-110 transition"
                   >
                     <PixelGoogleIcon className="w-4 h-4 flex-shrink-0" />
                     <span>
@@ -208,10 +319,6 @@ export default function LoginPage({ onSuccess }) {
                     </span>
                   </button>
                 )}
-
-                <p className="text-[9px] text-[#306230] text-center font-pixelify">
-                  One-tap Google access · Instant trainer card
-                </p>
               </div>
             </div>
           </div>

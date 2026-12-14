@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, Monitor, Smartphone } from 'lucide-react';
+import { Monitor, Smartphone } from 'lucide-react';
 import { TRAINER_SPRITE_PRESETS } from '../../shared/trainerSprites';
 
 export default function PhoneFrame({
@@ -41,19 +41,19 @@ export default function PhoneFrame({
       {/* Phone Bezel Container (or Expanded View on Desktop) */}
       <main className={`w-full flex justify-center transition-all ${fullView ? 'max-w-[560px]' : 'max-w-[396px]'}`}>
         <div
-          className={`w-full bg-[#e3f4ae] flex flex-col relative overflow-hidden h-[100dvh] ${
+          className={`w-full ${currentUser ? 'bg-[#e3f4ae]' : 'bg-[#142211]'} flex flex-col relative overflow-hidden h-[100dvh] ${
             fullView
               ? 'sm:rounded-2xl sm:border-[3px] sm:border-[#2a3d24] sm:h-[calc(100vh-32px)]'
               : 'sm:rounded-[32px] sm:shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_0_8px_#0c140a] sm:border-[5px] sm:border-[#2a3d24] sm:h-[min(810px,calc(100vh-32px))]'
           }`}
         >
-          {/* Top Bar */}
-          <div className="bg-[#e3f4ae] px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between flex-shrink-0 z-20">
-            <span className="font-press-start text-[#142211] text-sm tracking-wide">
-              PAWSITIVE
-            </span>
+          {/* Top Bar (only when signed in) */}
+          {currentUser && (
+            <div className="bg-[#e3f4ae] px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between flex-shrink-0 z-20">
+              <span className="font-press-start text-[#142211] text-sm tracking-wide">
+                PAWSITIVE
+              </span>
 
-            {currentUser ? (
               <div className="flex items-center gap-2.5">
                 <span className="bg-[#142211] text-[#d7ee96] rounded-lg px-2 py-0.5 text-[10px] font-bold">
                   {currentUser.paw_points ?? currentUser.points_total ?? 0} PAW
@@ -72,15 +72,11 @@ export default function PhoneFrame({
                   />
                 </button>
               </div>
-            ) : (
-              <span className="bg-[#142211] text-[#d7ee96] rounded-lg px-2 py-0.5 text-[10px] font-bold inline-flex items-center gap-1">
-                <Lock className="w-3 h-3" /> SIGN IN
-              </span>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Screen Body */}
-          <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col bg-[#e3f4ae]">
+          <div className={`flex-1 min-h-0 relative overflow-hidden flex flex-col ${currentUser ? 'bg-[#e3f4ae]' : 'bg-[#142211]'}`}>
             <div className="flex-1 min-h-0 flex flex-col relative z-0">
               {children}
             </div>
