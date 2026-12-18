@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Sparkles, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { X, Sparkles, AlertTriangle, CheckCircle2 } from './PixelIcons';
 
 export default function ToastBanner({ toasts = [], onDismiss }) {
   if (!toasts.length) return null;

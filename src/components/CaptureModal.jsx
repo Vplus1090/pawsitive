@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, Upload, RefreshCw, MapPin, AlertTriangle, Sparkles } from 'lucide-react';
+import { Upload, RefreshCw, MapPin, AlertTriangle, Sparkles, Camera } from './PixelIcons';
 import confetti from 'canvas-confetti';
 import { api } from '../api';
+import { PawCoinGlyph, PixelArrowDown } from './BadgeGlyph';
 import { getScanPawPoints } from '../../shared/pawPoints';
 import { fx, createSwipeDownHandlers } from '../utils/retroFeedback';
 import { compressImageFile } from '../utils/imageCompress';
@@ -22,10 +23,23 @@ export default function CaptureModal({
   const [locationName, setLocationName] = useState('');
   const [coords, setCoords] = useState({ lat: null, lng: null });
   const [detectingLoc, setDetectingLoc] = useState(false);
+  const [autoLocStatus, setAutoLocStatus] = useState(''); // '' | 'detecting' | 'auto' | 'manual'
   const [isClassifying, setIsClassifying] = useState(false);
   const [prediction, setPrediction] = useState(null);
   const [pokedexBySpecies, setPokedexBySpecies] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const matchSpeciesIdFromResult = (result) => {
+    if (result?.species_id) return String(result.species_id);
+    const predName = String(result?.predicted_species || '').trim().toLowerCase();
+    if (!predName || predName === 'unknown' || predName === 'animal') return '';
+    const exact = speciesList.find((s) => s.name.toLowerCase() === predName);
+    if (exact) return String(exact.species_id);
+    const partial = speciesList.find(
+      (s) => s.name.toLowerCase().includes(predName) || predName.includes(s.name.toLowerCase())
+    );
+    return partial ? String(partial.species_id) : '';
+  };
 
   const runAiClassification = async (url, hint = '') => {
     if (!url) return;
@@ -34,12 +48,25 @@ export default function CaptureModal({
     try {
       const result = await api.classifySpecies(hint, '', url);
       setPrediction(result);
-      if (result.species_id) {
-        setSelectedSpeciesId(String(result.species_id));
+      const matchedId = matchSpeciesIdFromResult(result);
+      if (matchedId) {
+        setSelectedSpeciesId(matchedId);
       }
     } catch (err) {
-      console.error('Classification error:', err);
-      notify?.({ type: 'error', title: 'Classifier Error', message: err.message || 'Could not classify image' });
+      if (err?.status === 422 && err?.data?.moderation?.flagged) {
+        fx.error();
+        setPhotoUrl('');
+        setPrediction(null);
+        setSelectedSpeciesId('');
+        notify?.({
+          type: 'error',
+          title: 'Image Blocked',
+          message: err.message || 'This image violates our community safety guidelines.'
+        });
+      } else {
+        console.error('Classification error:', err);
+        notify?.({ type: 'error', title: 'Classifier Error', message: err.message || 'Could not classify image' });
+      }
     } finally {
       setIsClassifying(false);
     }
@@ -47,20 +74,53 @@ export default function CaptureModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    let cancelled = false;
+
     setPhotoUrl('');
     setNickname('');
     setPrediction(null);
     setSelectedSpeciesId('');
     setLocationName(userLocation?.locationName || '');
     setCoords({ lat: userLocation?.lat ?? null, lng: userLocation?.lng ?? null });
+    setAutoLocStatus(userLocation?.locationName ? 'auto' : '');
 
     api.getPokedex().then((data) => {
+      if (cancelled) return;
       const map = {};
       (data?.pokedex || []).forEach((s) => {
         map[s.species_id] = s;
       });
       setPokedexBySpecies(map);
     }).catch(() => {});
+
+    // Auto-catch GPS location when opening the scanner
+    if (!userLocation?.locationName || userLocation?.lat == null) {
+      setDetectingLoc(true);
+      setAutoLocStatus('detecting');
+      requestCurrentLocation()
+        .then((loc) => {
+          if (cancelled) return;
+          setCoords({ lat: loc.lat, lng: loc.lng });
+          if (loc.locationName) {
+            setLocationName(loc.locationName);
+            setAutoLocStatus('auto');
+          } else {
+            setAutoLocStatus('');
+          }
+          onLocationResolved?.(loc);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setAutoLocStatus('');
+        })
+        .finally(() => {
+          if (!cancelled) setDetectingLoc(false);
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -90,12 +150,19 @@ export default function CaptureModal({
   const handleDetectGps = async () => {
     fx.tap();
     setDetectingLoc(true);
+    setAutoLocStatus('detecting');
     try {
       const loc = await requestCurrentLocation();
       setCoords({ lat: loc.lat, lng: loc.lng });
-      if (loc.locationName) setLocationName(loc.locationName);
+      if (loc.locationName) {
+        setLocationName(loc.locationName);
+        setAutoLocStatus('auto');
+      } else {
+        setAutoLocStatus('');
+      }
       onLocationResolved?.(loc);
     } catch (err) {
+      setAutoLocStatus('');
       notify?.({ type: 'error', title: 'GPS Unavailable', message: err.message || 'Enter city/area manually.' });
     } finally {
       setDetectingLoc(false);
@@ -149,43 +216,77 @@ export default function CaptureModal({
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       className="absolute inset-0 bg-black/75 z-50 flex items-end justify-center p-2.5 pb-3 font-silkscreen anim-backdrop-in"
     >
-      <div className="gb-card w-full flex flex-col max-h-[90%] overflow-hidden p-3.5 space-y-2.5 anim-sheet-up">
-        <div {...swipeHandlers} className="flex items-center justify-between touch-pan-y">
-          <span className="text-xs text-[#142211]">Scan to Dex</span>
-          <button
-            onClick={onClose}
-            className="gb-btn w-6 h-6 flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
+      <div className="gb-card gb-card-textured w-full flex flex-col max-h-[90%] overflow-hidden p-4 space-y-3 relative anim-sheet-up">
+        {/* Top Accent Ribbon */}
+        <div {...swipeHandlers} className="absolute top-0 inset-x-0 h-1.5 bg-[#7d9b3b]/60 border-b border-[#142211]/20 touch-pan-y" />
 
-        <div className="overflow-y-auto space-y-2.5">
-          {/* Camera / Photo Preview */}
-          <label className="block relative aspect-video rounded-xl border-2 border-[#142211] overflow-hidden bg-[#142211] cursor-pointer">
+        <div className="overflow-y-auto space-y-3 pr-0.5 pt-0.5">
+          {/* Camera / Photo Viewfinder */}
+          <div className="relative aspect-video rounded-2xl border-2 border-[#142211] overflow-hidden bg-[#142211] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45),0_2px_0_0_rgba(20,34,17,0.25)]">
             {photoUrl ? (
               <img src={photoUrl} alt="Capture" className="w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#d7ee96] p-4 text-center">
-                <Upload className="w-7 h-7" />
-                <span className="text-[10px]">TAP TO SNAP OR UPLOAD ANIMAL PHOTO</span>
+              <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-[#d7ee96] p-4 text-center relative">
+                {/* Viewfinder Corner Brackets */}
+                <span className="absolute top-3 left-3 w-4 h-4 border-t-2 border-l-2 border-[#9bbc0f]/75 rounded-tl-sm pointer-events-none" />
+                <span className="absolute top-3 right-3 w-4 h-4 border-t-2 border-r-2 border-[#9bbc0f]/75 rounded-tr-sm pointer-events-none" />
+                <span className="absolute bottom-3 left-3 w-4 h-4 border-b-2 border-l-2 border-[#9bbc0f]/75 rounded-bl-sm pointer-events-none" />
+                <span className="absolute bottom-3 right-3 w-4 h-4 border-b-2 border-r-2 border-[#9bbc0f]/75 rounded-br-sm pointer-events-none" />
+
+                <div className="flex items-center gap-2.5">
+                  <label className="bg-[#1f3319] hover:bg-[#2a4522] border-2 border-[#7d9b3b] text-[#ecf7c6] rounded-xl px-4 py-2.5 flex flex-col items-center gap-1.5 cursor-pointer transition-all active:scale-95 shadow-sm">
+                    <Camera className="w-5 h-5 text-[#d7ee96] stroke-[2.2]" />
+                    <span className="text-[9px] font-bold tracking-wider">CAMERA</span>
+                    <input type="file" accept="image/*" capture="environment" onChange={handleFileUpload} className="hidden" />
+                  </label>
+
+                  <label className="bg-[#1f3319] hover:bg-[#2a4522] border-2 border-[#7d9b3b] text-[#ecf7c6] rounded-xl px-4 py-2.5 flex flex-col items-center gap-1.5 cursor-pointer transition-all active:scale-95 shadow-sm">
+                    <Upload className="w-5 h-5 text-[#d7ee96] stroke-[2.2]" />
+                    <span className="text-[9px] font-bold tracking-wider">UPLOAD</span>
+                    <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                  </label>
+                </div>
+
+                <span className="block text-[9px] font-pixelify text-[#9bbc0f]">
+                  Snap a photo or choose from gallery
+                </span>
               </div>
             )}
             {isClassifying && (
-              <div className="absolute inset-0 bg-[#142211]/80 flex items-center justify-center overflow-hidden">
+              <div className="absolute inset-0 bg-[#142211]/85 flex items-center justify-center overflow-hidden">
                 <div className="absolute inset-x-0 h-5 bg-[#9bbc0f]/35 anim-radar-sweep pointer-events-none" />
-                <span className="relative z-10 text-[10px] text-[#d7ee96]">Scanning with Vision AI...</span>
+                <span className="relative z-10 text-[10px] text-[#d7ee96] font-bold tracking-wide">
+                  SCANNING WITH VISION AI...
+                </span>
               </div>
             )}
-            <input type="file" accept="image/*" capture="environment" onChange={handleFileUpload} className="hidden" />
-          </label>
+          </div>
 
           {photoUrl && (
-            <label className="gb-btn w-full py-1.5 px-3 text-[10px] cursor-pointer flex items-center justify-center gap-1.5">
-              <Upload className="w-3.5 h-3.5" />
-              <span>Change Photo</span>
-              <input type="file" accept="image/*" capture="environment" onChange={handleFileUpload} className="hidden" />
-            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              <label className="gb-btn w-full py-1.5 px-2 text-[9px] font-bold cursor-pointer flex items-center justify-center gap-1">
+                <Camera className="w-3.5 h-3.5" />
+                <span>CAMERA</span>
+                <input type="file" accept="image/*" capture="environment" onChange={handleFileUpload} className="hidden" />
+              </label>
+              <label className="gb-btn w-full py-1.5 px-2 text-[9px] font-bold cursor-pointer flex items-center justify-center gap-1">
+                <Upload className="w-3.5 h-3.5" />
+                <span>UPLOAD</span>
+                <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+              </label>
+              <button
+                type="button"
+                disabled={isClassifying}
+                onClick={() => {
+                  fx.scanTick();
+                  runAiClassification(photoUrl);
+                }}
+                className="gb-btn w-full py-1.5 px-2 text-[9px] font-bold cursor-pointer flex items-center justify-center gap-1 disabled:opacity-50"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${isClassifying ? 'animate-pulse' : ''}`} />
+                <span>{isClassifying ? 'SCAN...' : 'AI SCAN'}</span>
+              </button>
+            </div>
           )}
 
           {/* Vision AI / Heuristic Result */}
@@ -238,70 +339,106 @@ export default function CaptureModal({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <div className="space-y-0.5">
-              <label className="text-[9px] text-[#142211] block">Species</label>
-              <select
-                value={selectedSpeciesId}
-                onChange={(e) => setSelectedSpeciesId(e.target.value)}
-                className="gb-input w-full px-2 py-1.5 text-[10px] focus:outline-none"
-              >
-                <option value="" disabled>Select species</option>
-                {speciesList.map((sp) => (
-                  <option key={sp.species_id} value={sp.species_id}>
-                    {sp.name} ({sp.rarity || 'common'})
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <label className="text-[7.5px] font-bold tracking-wider uppercase text-[#2d5824] flex items-center justify-between gap-1">
+                <span>Species</span>
+                {isClassifying ? (
+                  <span className="text-[6.5px] text-[#306230] animate-pulse">AI SCAN...</span>
+                ) : prediction?.predicted_species ? (
+                  <span className="text-[6.5px] bg-[#142211] text-[#d7ee96] px-1 py-0.2 rounded">AI</span>
+                ) : null}
+              </label>
+              <div className="relative">
+                <select
+                  value={selectedSpeciesId}
+                  onChange={(e) => setSelectedSpeciesId(e.target.value)}
+                  className="gb-input appearance-none w-full pl-2.5 pr-6 py-2 text-[10px] font-pixelify font-semibold cursor-pointer"
+                >
+                  <option value="" disabled>
+                    {isClassifying ? 'Recognizing...' : 'Select species'}
                   </option>
-                ))}
-              </select>
+                  {speciesList.map((sp) => (
+                    <option key={sp.species_id} value={sp.species_id}>
+                      {sp.name} ({sp.rarity || 'common'})
+                    </option>
+                  ))}
+                </select>
+                <PixelArrowDown
+                  size={8}
+                  className="text-[#142211] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
+              </div>
             </div>
-            <div className="space-y-0.5">
-              <label className="text-[9px] text-[#142211] block">Nickname (optional)</label>
+            <div className="space-y-1">
+              <label className="text-[7.5px] font-bold tracking-wider uppercase text-[#2d5824] block">
+                Nickname <span className="text-[#5b7a2c]">(opt)</span>
+              </label>
               <input
                 type="text"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 placeholder="e.g. Sunny"
-                className="gb-input w-full px-2 py-1.5 text-[10px] focus:outline-none"
+                className="gb-input w-full px-2.5 py-2 text-[10px] font-pixelify"
               />
             </div>
           </div>
 
-          <div className="space-y-0.5">
-            <label className="text-[9px] text-[#142211] block">Location</label>
-            <div className="flex items-center gap-1.5">
+          <div className="space-y-1">
+            <label className="text-[7.5px] font-bold tracking-wider uppercase text-[#2d5824] flex items-center justify-between gap-1">
+              <span>Location</span>
+              {autoLocStatus === 'detecting' ? (
+                <span className="text-[6.5px] text-[#306230] animate-pulse">DETECTING GPS...</span>
+              ) : autoLocStatus === 'auto' ? (
+                <span className="text-[6.5px] bg-[#142211] text-[#d7ee96] px-1 rounded">AUTO GPS</span>
+              ) : null}
+            </label>
+            <div className="flex items-center gap-2">
               <input
                 type="text"
                 value={locationName}
-                onChange={(e) => setLocationName(e.target.value)}
-                placeholder="City, neighborhood, or park"
-                className="gb-input flex-1 px-2.5 py-1.5 text-[10px] focus:outline-none"
+                onChange={(e) => {
+                  setLocationName(e.target.value);
+                  setAutoLocStatus('manual');
+                }}
+                placeholder={detectingLoc ? 'Detecting your location...' : 'City, neighborhood, or park'}
+                className="gb-input flex-1 px-2.5 py-2 text-[10px] font-pixelify"
               />
               <button
                 type="button"
                 onClick={handleDetectGps}
                 disabled={detectingLoc}
-                className="gb-btn px-2 py-1.5 text-[9px] flex items-center gap-1 cursor-pointer"
+                className="gb-btn px-3 py-2 text-[9px] font-bold flex items-center gap-1 cursor-pointer flex-shrink-0"
               >
-                <MapPin className="w-3 h-3" />
+                <MapPin className={`w-3 h-3 stroke-[2.4] ${detectingLoc ? 'animate-pulse' : ''}`} />
                 <span>{detectingLoc ? '...' : 'GPS'}</span>
               </button>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex items-center gap-2 pt-2 border-t border-[#142211]/15">
           <button
+            type="button"
             onClick={onClose}
-            className="gb-btn flex-1 py-1.5 text-[10px] cursor-pointer"
+            className="gb-btn flex-1 py-2.5 text-[10px] font-bold cursor-pointer"
           >
             CANCEL
           </button>
           <button
+            type="button"
             onClick={handleCaptureSubmit}
             disabled={isSubmitting || !selectedSpeciesId || !photoUrl}
-            className="gb-btn-dark flex-[2] py-1.5 text-[10px] flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+            className="gb-btn-dark flex-[2] py-2.5 text-[10px] font-bold tracking-wide flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
-            {isSubmitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <span>SCAN +{pawGain} PAW</span>}
+            {isSubmitting ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <>
+                <PawCoinGlyph size={14} className="flex-shrink-0" />
+                <span>SCAN +{pawGain} PAW</span>
+              </>
+            )}
           </button>
         </div>
       </div>

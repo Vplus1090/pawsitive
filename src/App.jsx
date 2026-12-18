@@ -3,6 +3,7 @@ import PhoneFrame from './components/PhoneFrame';
 import BottomNav from './components/BottomNav';
 import FeedTab from './components/FeedTab';
 import PokedexTab from './components/PokedexTab';
+import EncyclopediaTab from './components/EncyclopediaTab';
 import LeaderboardTab from './components/LeaderboardTab';
 import ProfileTab from './components/ProfileTab';
 import CaptureModal from './components/CaptureModal';
@@ -383,13 +384,12 @@ export default function App() {
   return (
     <PhoneFrame
       currentUser={currentUser}
-      onOpenSetup={() => handleNavigateTab('profile')}
-      activeTab={activeTab}
       bottomNav={
         currentUser ? (
           <BottomNav
             activeTab={activeTab}
             setActiveTab={handleNavigateTab}
+            currentUser={currentUser}
             isMenuOpen={isActionMenuOpen}
             onToggleMenu={openActionMenu}
             onCloseMenu={closeActionMenu}
@@ -465,13 +465,11 @@ export default function App() {
           )}
 
           {activeTab !== 'pokedex' && (
-            <div className="flex-1 min-h-0 flex flex-col bg-[#142211] pt-[2px] sheet-16bit-clip">
-              <div className="flex-1 min-h-0 flex flex-col bg-[#7d9b3b] pt-[3px] sheet-16bit-clip">
-                <div className="flex-1 min-h-0 flex flex-col bg-[#2b4220] pt-[3px] sheet-16bit-clip">
-                  <div className="flex-1 min-h-0 overflow-y-auto bg-[#142211] pt-3 pb-24 sheet-16bit-clip">
+            <div className="flex-1 min-h-0 overflow-y-auto bg-[#142211] pt-[calc(max(1.375rem,env(safe-area-inset-top))+3.125rem)] pb-24">
                     {activeTab === 'feed' && (
                       <FeedTab
                         key={`feed-${refreshTick}`}
+                        currentUser={currentUser}
                         onOpenCreateListing={openCreateListingModal}
                         onSelectListing={openListingModal}
                         onOpenProfile={openPublicProfileModal}
@@ -491,6 +489,13 @@ export default function App() {
                       />
                     )}
 
+                    {activeTab === 'encyclopedia' && (
+                      <EncyclopediaTab
+                        key={`enc-${refreshTick}`}
+                        notify={notify}
+                      />
+                    )}
+
                     {activeTab === 'profile' && (
                       <ProfileTab
                         key={`prof-${refreshTick}`}
@@ -498,11 +503,11 @@ export default function App() {
                         onUserUpdated={setCurrentUser}
                         onSignOut={handleSignOut}
                         notify={notify}
+                        userLocation={userLocation}
+                        onRequestLocation={handleRequestLocation}
+                        onOpenProfile={openPublicProfileModal}
                       />
                     )}
-                  </div>
-                </div>
-              </div>
             </div>
           )}
         </div>

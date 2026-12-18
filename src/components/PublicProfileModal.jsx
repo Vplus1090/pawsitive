@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, MapPin, Flame, Shield, Drumstick, Award } from 'lucide-react';
+import { X, MapPin, Flame, Shield, Drumstick, Award } from './PixelIcons';
 import { api } from '../api';
 import { TRAINER_SPRITE_PRESETS } from '../../shared/trainerSprites';
 import { createSwipeDownHandlers } from '../utils/retroFeedback';
@@ -124,9 +124,8 @@ export default function PublicProfileModal({ userId, onClose }) {
                       <span
                         key={b.slug}
                         title={b.criteria}
-                        className="inline-flex items-center gap-1 bg-[#142211] text-[#d7ee96] px-2 py-1 rounded-lg text-[9px]"
+                        className="inline-flex items-center bg-[#142211] text-[#d7ee96] px-2 py-1 rounded-lg text-[9px]"
                       >
-                        <span>{b.icon}</span>
                         <span>{b.name}</span>
                       </span>
                     ))}

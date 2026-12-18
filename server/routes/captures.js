@@ -2,6 +2,7 @@ import express from 'express';
 import { collections, toObjectId, hashPhoto } from '../db.js';
 import { authMiddleware } from '../auth.js';
 import { recordDeed } from '../badgeService.js';
+import { moderateContent } from './ai.js';
 import {
   SCAN_PAW_POINTS,
   computeSpeciesLevel,
@@ -184,6 +185,18 @@ router.post('/', authMiddleware, async (req, res) => {
 
     if (!species_id || !photo_url) {
       return res.status(400).json({ error: 'species_id and photo_url are required' });
+    }
+
+    const moderation = await moderateContent({
+      text: `${nickname || ''} ${location_name || ''}`.trim(),
+      imageUrl: photo_url,
+      context: 'animal_capture'
+    });
+    if (!moderation.allowed) {
+      return res.status(422).json({
+        error: moderation.reason || 'This image or label violates our community safety guidelines.',
+        moderation
+      });
     }
 
     const captureMeta = await recordSpeciesCapture({

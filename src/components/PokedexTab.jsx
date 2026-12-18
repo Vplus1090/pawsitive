@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Shield, Drumstick, Star } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight, PawPrint, Star, Search } from './PixelIcons';
 import AnimalCard from './AnimalCard';
 import { PixelAnimalSprite, PixelHabitatBg } from './PixelSprites';
+import { PixelArrowDown } from './BadgeGlyph';
 import { api } from '../api';
 import { fx } from '../utils/retroFeedback';
 import { RARITY_ORDER } from '../../shared/pawPoints';
@@ -16,6 +17,17 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('dex'); // 'dex' | 'captured' | 'level' | 'rarity'
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isHeroCollapsed, setIsHeroCollapsed] = useState(false);
+  const scrollContainerRef = useRef(null);
+
+  const handleGridScroll = (e) => {
+    const top = e.currentTarget.scrollTop;
+    if (!isHeroCollapsed && top > 28) {
+      setIsHeroCollapsed(true);
+    } else if (isHeroCollapsed && top < 8) {
+      setIsHeroCollapsed(false);
+    }
+  };
 
   const fetchPokedex = async () => {
     setLoading(true);
@@ -86,61 +98,57 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col font-silkscreen">
-      {/* Upper Habitat Hero */}
-      <div className="bg-[#e3f4ae] px-4 pt-3 pb-4 flex-shrink-0 relative overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col font-silkscreen bg-[#142211]">
+      {/* Upper Habitat Hero (collapses smoothly on scroll) */}
+      <div
+        className={`bg-[#e3f4ae] px-4 flex-shrink-0 relative z-10 overflow-hidden rounded-b-[22px] border-b-2 border-[#142211] shadow-[0_4px_12px_rgba(7,13,6,0.5)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isHeroCollapsed
+            ? 'pt-[calc(max(1.375rem,env(safe-area-inset-top))+2.75rem)] pb-2'
+            : 'pt-[calc(max(1.375rem,env(safe-area-inset-top))+3rem)] pb-4'
+        }`}
+      >
         <PixelHabitatBg className="absolute inset-0 w-full h-full pointer-events-none" />
+
         {!loading && focusedSpecies && (
-          <div className="text-[#142211] space-y-3 relative z-10">
+          <div className="relative z-10 text-[#142211]">
+            {/* Compact Collapsed Header */}
             <div
-              onClick={() => {
-                if (focusedSpecies.isCaptured) {
-                  onInspectAnimal(focusedSpecies);
-                } else {
-                  onOpenCapture();
-                }
-              }}
-              className="flex items-end justify-between gap-2 cursor-pointer"
+              className={`flex items-center justify-between gap-2 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isHeroCollapsed
+                  ? 'max-h-14 pb-1 opacity-100 translate-y-0'
+                  : 'max-h-0 opacity-0 -translate-y-2 pointer-events-none'
+              }`}
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 mb-1">
-                  <span className="bg-[#142211] text-[#d7ee96] px-1.5 py-0.5 rounded text-[8px] uppercase">
-                    {focusedSpecies.rarity || 'common'}
-                  </span>
+              <div
+                onClick={() => {
+                  if (focusedSpecies.isCaptured) {
+                    onInspectAnimal(focusedSpecies);
+                  } else {
+                    onOpenCapture();
+                  }
+                }}
+                className="flex items-center gap-2.5 min-w-0 cursor-pointer"
+              >
+                <PixelAnimalSprite
+                  species={focusedSpecies.name}
+                  className={`w-9 h-9 flex-shrink-0 ${focusedSpecies.isCaptured ? '' : 'silhouette-8bit opacity-85'}`}
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-pixelify font-bold text-sm leading-none uppercase truncate">
+                      {focusedSpecies.isCaptured ? focusedSpecies.name : 'Unknown'}
+                    </span>
+                    <span className="bg-[#142211] text-[#d7ee96] px-1.5 py-0.5 rounded text-[8px] leading-none">
+                      #{String(focusedSpecies.species_id).padStart(3, '0')}
+                    </span>
+                  </div>
+                  <p className="font-pixelify text-[11px] text-[#2a4522] leading-tight mt-0.5">
+                    {capturedCount}/{totalSpecies} Discovered
+                  </p>
                 </div>
-                <div className="font-press-start text-3xl text-[#142211] leading-none tracking-tight">
-                  {focusedSpecies.isCaptured ? String(focusedSpecies.level).padStart(2, '0') : '00'}
-                  <span className="text-xs font-silkscreen ml-1">
-                    {focusedSpecies.isCaptured ? 'LV' : '?'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#142211] mt-1.5 truncate uppercase">
-                  {focusedSpecies.isCaptured
-                    ? `${focusedSpecies.name} · ${focusedSpecies.captureCount} scanned`
-                    : `unknown · ${focusedSpecies.category}`}
-                </p>
               </div>
 
-              <PixelAnimalSprite
-                species={focusedSpecies.name}
-                className={`w-24 h-24 flex-shrink-0 ${focusedSpecies.isCaptured ? 'anim-sprite-idle' : 'silhouette-8bit opacity-85'}`}
-              />
-            </div>
-
-            <div className="flex items-center justify-between text-[10px] text-[#142211] pt-1">
-              <div className="flex items-center gap-2.5">
-                <span className="flex items-center gap-1">
-                  <Drumstick className="w-3 h-3" /> {focusedSpecies.captureCount || 0}x
-                </span>
-                <span className="flex items-center gap-1">
-                  <Shield className="w-3 h-3" /> #{String(focusedSpecies.species_id).padStart(3, '0')}
-                </span>
-                <span className="flex items-center gap-1">
-                  <Star className="w-3 h-3 fill-[#306230]" /> {capturedCount}/{totalSpecies}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 flex-shrink-0">
                 <button
                   onClick={handlePrev}
                   className="gb-btn w-6 h-6 flex items-center justify-center cursor-pointer"
@@ -157,49 +165,148 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
                 </button>
               </div>
             </div>
+
+            {/* Full Habitat Hero */}
+            <div
+              className={`space-y-2 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isHeroCollapsed
+                  ? 'max-h-0 opacity-0 -translate-y-3 pointer-events-none'
+                  : 'max-h-[240px] pb-1 opacity-100 translate-y-0'
+              }`}
+            >
+              {/* Top Meta Row */}
+              <div className="flex items-center justify-between pt-0.5">
+                <span className="bg-[#142211] text-[#d7ee96] border border-[#142211] px-2.5 py-1 rounded-lg text-[8px] font-bold uppercase tracking-wider shadow-[0_2px_0_0_rgba(20,34,17,0.35),inset_0_1px_0_rgba(215,238,150,0.2)]">
+                  {focusedSpecies.rarity || 'common'}
+                </span>
+                <span className="bg-[#edf7c8] border-2 border-[#142211] text-[#142211] px-2.5 py-0.5 rounded-lg text-[9px] font-pixelify font-bold inline-flex items-center gap-1 shadow-[0_2px_0_0_#142211,inset_0_1px_0_rgba(255,255,255,0.7)]">
+                  <Star className="w-2.5 h-2.5 fill-[#d4a017] text-[#142211]" /> {capturedCount}/{totalSpecies}
+                </span>
+              </div>
+
+              {/* Focal Species + Sprite */}
+              <div
+                onClick={() => {
+                  if (focusedSpecies.isCaptured) {
+                    onInspectAnimal(focusedSpecies);
+                  } else {
+                    onOpenCapture();
+                  }
+                }}
+                className="flex items-end justify-between gap-2 cursor-pointer group pt-1"
+              >
+                <div className="min-w-0 pb-1.5 space-y-1">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-press-start text-[24px] text-[#142211] leading-none tracking-tight drop-shadow-[0_2px_0_rgba(237,247,200,0.9)]">
+                      {focusedSpecies.isCaptured ? String(focusedSpecies.level).padStart(2, '0') : '00'}
+                    </span>
+                    <span className="text-[9px] font-bold bg-[#142211]/12 text-[#24441a] px-1.5 py-0.5 rounded border border-[#142211]/20 leading-none tracking-wider">
+                      {focusedSpecies.isCaptured ? 'LV' : 'WILD'}
+                    </span>
+                  </div>
+                  <p className="font-pixelify font-bold text-[17px] text-[#142211] truncate uppercase leading-tight tracking-wide drop-shadow-[0_1px_0_rgba(237,247,200,0.8)]">
+                    {focusedSpecies.isCaptured ? focusedSpecies.name : 'Unknown'}
+                  </p>
+                  <p className="font-pixelify font-semibold text-[11px] text-[#2a4522] leading-tight">
+                    {focusedSpecies.isCaptured
+                      ? `${focusedSpecies.captureCount} scanned · ${focusedSpecies.category}`
+                      : focusedSpecies.category}
+                  </p>
+                </div>
+
+                <div className="flex flex-col items-center flex-shrink-0 pr-1">
+                  <PixelAnimalSprite
+                    species={focusedSpecies.name}
+                    className={`w-22 h-22 transition-transform duration-150 group-hover:scale-105 ${focusedSpecies.isCaptured ? 'anim-sprite-idle' : 'silhouette-8bit opacity-85'}`}
+                  />
+                  <div className="w-16 h-2 bg-[#142211]/20 rounded-full -mt-1 blur-[0.5px]" />
+                </div>
+              </div>
+
+              {/* Bottom Controls Row */}
+              <div className="flex items-center justify-between text-[10px] font-pixelify font-bold text-[#142211] pt-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="bg-[#edf7c8] border-2 border-[#142211] rounded-lg px-2 h-7 inline-flex items-center gap-1 shadow-[0_2px_0_0_#142211,inset_0_1px_0_rgba(255,255,255,0.7)]">
+                    <PawPrint className="w-3 h-3 text-[#2d5824] stroke-[2.3]" /> {focusedSpecies.captureCount || 0}x
+                  </span>
+                  <span className="bg-[#edf7c8] border-2 border-[#142211] rounded-lg px-2 h-7 inline-flex items-center gap-1 shadow-[0_2px_0_0_#142211,inset_0_1px_0_rgba(255,255,255,0.7)] font-press-start text-[8px]">
+                    #{String(focusedSpecies.species_id).padStart(3, '0')}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={handlePrev}
+                    className="gb-btn w-7 h-7 flex items-center justify-center cursor-pointer"
+                    title="Previous"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5 stroke-[2.6]" />
+                  </button>
+                  <button
+                    onClick={handleNext}
+                    className="gb-btn w-7 h-7 flex items-center justify-center cursor-pointer"
+                    title="Next"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5 stroke-[2.6]" />
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Bottom 16-Bit Beveled Grid Sheet */}
-      <div className="flex-1 min-h-0 flex flex-col bg-[#142211] pt-[2px] sheet-16bit-clip">
-        <div className="flex-1 min-h-0 flex flex-col bg-[#7d9b3b] pt-[3px] sheet-16bit-clip">
-          <div className="flex-1 min-h-0 flex flex-col bg-[#2b4220] pt-[3px] sheet-16bit-clip">
-            <div className="flex-1 min-h-0 overflow-y-auto bg-[#142211] px-3 pt-4 pb-24 space-y-2.5 sheet-16bit-clip">
+      {/* Bottom 16-Bit Rounded Grid Sheet */}
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleGridScroll}
+        className="flex-1 min-h-0 relative z-10 overflow-y-auto bg-[#142211] px-3 pt-3 pb-24 space-y-2.5"
+      >
               {/* Search + Sort Row */}
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => { setSearchQuery(e.target.value); setActiveIndex(0); }}
-                  placeholder="Search 130 species..."
-                  className="gb-input flex-1 px-2.5 py-1 text-[10px] focus:outline-none"
-                />
-                <select
-                  value={sortBy}
-                  onChange={(e) => { fx.tap(); setSortBy(e.target.value); setActiveIndex(0); }}
-                  className="gb-input px-2 py-1 text-[9px] focus:outline-none"
-                  aria-label="Sort Dex"
-                >
-                  <option value="dex">Dex #</option>
-                  <option value="captured">Owned</option>
-                  <option value="level">Level</option>
-                  <option value="rarity">Rarity</option>
-                </select>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-[#7d9b3b] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => { setSearchQuery(e.target.value); setActiveIndex(0); }}
+                    placeholder={`Search ${totalSpecies} species...`}
+                    className="w-full bg-[#1b2d16] text-[#ecf7c6] placeholder-[#7d9b3b] border-2 border-[#2e4822] rounded-xl pl-8 pr-2.5 py-1.5 font-pixelify text-xs shadow-[inset_0_2px_4px_rgba(0,0,0,0.3)] focus:outline-none focus:border-[#9bbc0f]"
+                  />
+                </div>
+                <div className="relative flex-shrink-0">
+                  <select
+                    value={sortBy}
+                    onChange={(e) => { fx.tap(); setSortBy(e.target.value); setActiveIndex(0); }}
+                    className="appearance-none bg-[#1b2d16] text-[#d7ee96] border-2 border-[#2e4822] rounded-xl pl-2.5 pr-6 py-1.5 font-pixelify font-semibold text-xs shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] focus:outline-none focus:border-[#9bbc0f] cursor-pointer"
+                    aria-label="Sort Dex"
+                  >
+                    <option value="dex">Dex #</option>
+                    <option value="captured">Owned</option>
+                    <option value="level">Level</option>
+                    <option value="rarity">Rarity</option>
+                  </select>
+                  <PixelArrowDown
+                    size={8}
+                    className="text-[#d7ee96] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                </div>
               </div>
 
-              {/* Filter Row */}
-              <div className="flex items-center gap-1.5 text-[10px]">
+              {/* Segmented Filter Row */}
+              <div className="grid grid-cols-3 gap-1 bg-[#1b2d16] p-1 rounded-xl border-2 border-[#2e4822] shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] font-pixelify font-semibold text-xs">
                 {[
-                  { id: 'all', label: `ALL ${list.length}` },
-                  { id: 'captured', label: `OWN ${capturedCount}` },
-                  { id: 'silhouettes', label: `??? ${totalSpecies - capturedCount}` }
+                  { id: 'all', label: `All (${list.length})` },
+                  { id: 'captured', label: `Owned (${capturedCount})` },
+                  { id: 'silhouettes', label: `Wild (${totalSpecies - capturedCount})` }
                 ].map((tab) => (
                   <button
                     key={tab.id}
-                    onClick={() => { setFilterMode(tab.id); setActiveIndex(0); }}
-                    className={`flex-1 py-1.5 cursor-pointer ${
-                      filterMode === tab.id ? 'gb-btn-active' : 'gb-btn'
+                    onClick={() => { fx.tap(); setFilterMode(tab.id); setActiveIndex(0); }}
+                    className={`py-1 rounded-lg cursor-pointer transition-all active:scale-[0.97] ${
+                      filterMode === tab.id
+                        ? 'bg-[#d7ee96] text-[#142211] shadow-[0_2px_0_0_#7d9b3b,inset_0_1px_0_0_rgba(255,255,255,0.65)]'
+                        : 'text-[#a8c66c] hover:text-[#ecf7c6]'
                     }`}
                   >
                     {tab.label}
@@ -207,14 +314,17 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
                 ))}
               </div>
 
-              {/* Category Filter Strip */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar text-[9px]">
+              {/* Category Filter Grid (non-scrollable) */}
+              <div className="grid grid-cols-3 gap-1.5 font-pixelify text-xs">
                 {CATEGORY_FILTERS.map((cat) => (
                   <button
                     key={cat}
-                    onClick={() => { setCategoryFilter(cat); setActiveIndex(0); }}
-                    className={`px-2.5 py-1 whitespace-nowrap cursor-pointer ${
-                      categoryFilter === cat ? 'gb-btn-active' : 'gb-btn'
+                    type="button"
+                    onClick={() => { fx.tap(); setCategoryFilter(cat); setActiveIndex(0); }}
+                    className={`py-1 px-2 rounded-lg border-2 text-center truncate cursor-pointer transition-all active:scale-[0.97] ${
+                      categoryFilter === cat
+                        ? 'bg-[#7d9b3b] text-[#f4fbe0] border-[#a8d149] font-bold shadow-[0_2px_0_0_#0b1409]'
+                        : 'bg-[#1b2d16] text-[#a8c66c] border-[#2e4822] hover:border-[#7d9b3b] hover:text-[#ecf7c6]'
                     }`}
                   >
                     {cat === 'ALL' ? 'All Types' : `${cat}s`}
@@ -246,9 +356,6 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
                   ))}
                 </div>
               )}
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );

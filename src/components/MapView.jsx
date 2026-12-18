@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Crosshair } from 'lucide-react';
+import { Crosshair } from './PixelIcons';
 import { fx } from '../utils/retroFeedback';
+import { TRAINER_SPRITE_PRESETS } from '../../shared/trainerSprites';
 
-export default function MapView({ listings = [], userLocation, onRequestLocation, onSelectListing }) {
+export default function MapView({ listings = [], currentUser, userLocation, onRequestLocation, onSelectListing }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markersLayerRef = useRef(null);
@@ -16,18 +17,23 @@ export default function MapView({ listings = [], userLocation, onRequestLocation
       const initialCenter = userLocation?.lat != null && userLocation?.lng != null
         ? [userLocation.lat, userLocation.lng]
         : [20, 0];
-      const initialZoom = userLocation?.lat != null ? 12 : 2;
+      const initialZoom = userLocation?.lat != null ? 17 : 2;
 
       const map = L.map(mapContainerRef.current, {
         center: initialCenter,
         zoom: initialZoom,
-        zoomControl: false
+        zoomControl: false,
+        attributionControl: false
       });
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19
+        maxZoom: 19,
+        className: 'gb-map-tiles'
       }).addTo(map);
+
+      L.control.attribution({ position: 'bottomleft', prefix: false })
+        .addAttribution('© OpenStreetMap')
+        .addTo(map);
 
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -42,15 +48,32 @@ export default function MapView({ listings = [], userLocation, onRequestLocation
     const boundsCoords = [];
 
     if (userLocation?.lat != null && userLocation?.lng != null) {
-      const youMarker = L.circleMarker([userLocation.lat, userLocation.lng], {
-        radius: 7,
-        fillColor: '#142211',
-        color: '#d7ee96',
-        weight: 2,
-        opacity: 1,
-        fillOpacity: 1
+      const avatarUrl = currentUser?.avatar_url || TRAINER_SPRITE_PRESETS[0].url;
+      const safeWrapper = document.createElement('div');
+      safeWrapper.style.cssText = 'position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;';
+
+      const pulse = document.createElement('span');
+      pulse.className = 'gb-player-pulse';
+      safeWrapper.appendChild(pulse);
+
+      const frame = document.createElement('div');
+      frame.style.cssText = 'position:relative;z-index:2;width:34px;height:34px;border-radius:10px;background:#142211;padding:2px;border:2px solid #d7ee96;box-shadow:0 3px 0 0 #070d06,0 4px 10px rgba(0,0,0,0.55);overflow:hidden;';
+
+      const avatarImg = document.createElement('img');
+      avatarImg.src = avatarUrl;
+      avatarImg.alt = currentUser?.name || 'You';
+      avatarImg.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:6px;display:block;';
+      frame.appendChild(avatarImg);
+      safeWrapper.appendChild(frame);
+
+      const youIcon = L.divIcon({
+        className: 'gb-player-pin',
+        html: safeWrapper,
+        iconSize: [40, 40],
+        iconAnchor: [20, 20]
       });
-      youMarker.bindTooltip('You', { direction: 'top' });
+      const youMarker = L.marker([userLocation.lat, userLocation.lng], { icon: youIcon, zIndexOffset: 1000 });
+      youMarker.bindTooltip('You', { direction: 'top', offset: [0, -18] });
       markersLayer.addLayer(youMarker);
       boundsCoords.push([userLocation.lat, userLocation.lng]);
     }
@@ -181,15 +204,15 @@ export default function MapView({ listings = [], userLocation, onRequestLocation
     });
 
     if (boundsCoords.length === 1) {
-      map.setView(boundsCoords[0], 13);
+      map.setView(boundsCoords[0], 17);
     } else if (boundsCoords.length > 1) {
-      map.fitBounds(L.latLngBounds(boundsCoords), { padding: [36, 36], maxZoom: 14 });
+      map.fitBounds(L.latLngBounds(boundsCoords), { padding: [36, 36], maxZoom: 17 });
     }
 
     setTimeout(() => {
       map.invalidateSize();
     }, 150);
-  }, [listings, userLocation?.lat, userLocation?.lng, onSelectListing]);
+  }, [listings, currentUser?.avatar_url, currentUser?.name, userLocation?.lat, userLocation?.lng, onSelectListing]);
 
   const handleLocateMe = async () => {
     fx.tap();
@@ -197,7 +220,7 @@ export default function MapView({ listings = [], userLocation, onRequestLocation
     try {
       const loc = await onRequestLocation?.();
       if (loc && mapInstanceRef.current) {
-        mapInstanceRef.current.setView([loc.lat, loc.lng], 13);
+        mapInstanceRef.current.setView([loc.lat, loc.lng], 17);
       }
     } finally {
       setLocating(false);
@@ -205,24 +228,26 @@ export default function MapView({ listings = [], userLocation, onRequestLocation
   };
 
   return (
-    <div className="w-full h-[460px] rounded-xl overflow-hidden border-2 border-[#142211] relative z-10">
-      <div ref={mapContainerRef} className="w-full h-full" />
+    <div className="gb-map-shell w-full h-[460px] rounded-xl overflow-hidden border-2 border-[#142211] relative z-10 shadow-[inset_0_2px_10px_rgba(20,34,17,0.35)]">
+      <div ref={mapContainerRef} className="w-full h-full bg-[#142211]" />
 
-      {/* 8-Bit Legend Overlay */}
-      <div className="absolute top-2.5 left-2.5 bg-[#142211]/95 text-[#d7ee96] px-2.5 py-1 rounded-lg border border-[#7d9b3b] text-[9px] flex items-center gap-2 pointer-events-none z-[1000]">
-        <span className="w-2 h-2 rounded-full bg-[#9bbc0f] animate-ping" />
-        <span className="font-bold">Community Aid Map</span>
-      </div>
+      {/* Subtle LCD scanline + inner vignette for authentic Game Boy radar feel */}
+      <div className="gb-map-lcd-overlay absolute inset-0 pointer-events-none z-[400] rounded-[10px]" />
+      <div className="absolute inset-0 pointer-events-none z-[401] rounded-[10px] shadow-[inset_0_0_26px_rgba(7,13,6,0.45)]" />
 
-      {/* Locate Me Button */}
+      {/* Retro LCD Corner Brackets */}
+      <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t-2 border-l-2 border-[#d7ee96]/65 rounded-tl-sm pointer-events-none z-[500]" />
+      <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b-2 border-l-2 border-[#d7ee96]/35 rounded-bl-sm pointer-events-none z-[500]" />
+
+      {/* Locate Me Button (Game Boy hardware style) */}
       <button
         type="button"
         onClick={handleLocateMe}
         disabled={locating}
-        className="absolute top-2.5 right-2.5 z-[1000] gb-btn px-2 py-1 text-[9px] flex items-center gap-1 cursor-pointer shadow"
+        className="absolute top-2.5 right-2.5 z-[1000] bg-[#d7ee96] hover:bg-[#edf7c8] active:translate-y-[1px] text-[#142211] border-2 border-[#142211] rounded-lg px-2.5 py-1 text-[8.5px] font-bold flex items-center gap-1.5 cursor-pointer shadow-[0_3px_0_0_#070d06,0_0_0_2px_#7d9b3b] transition-all"
         title="Center on my location"
       >
-        <Crosshair className="w-3 h-3" />
+        <Crosshair className={`w-3 h-3 stroke-[2.5] ${locating ? 'animate-spin' : ''}`} />
         <span>{locating ? '...' : 'LOCATE'}</span>
       </button>
     </div>

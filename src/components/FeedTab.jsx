@@ -6,13 +6,14 @@ import {
   List,
   Map as MapIcon,
   ShieldCheck,
-  Globe,
-  Navigation,
   ThumbsUp,
   AlertTriangle,
-  Clock
-} from 'lucide-react';
+  Clock,
+  Search,
+  PawPrint
+} from './PixelIcons';
 import MapView from './MapView';
+import { PawCoinGlyph, PixelArrowDown } from './BadgeGlyph';
 import { api } from '../api';
 import { fx } from '../utils/retroFeedback';
 import { formatDistance } from '../utils/geolocation';
@@ -27,9 +28,8 @@ const HELP_FILTERS = [
   { id: 'adoption', label: 'ADOPT' }
 ];
 
-const RADIUS_OPTIONS = [5, 25, 100];
-
 export default function FeedTab({
+  currentUser,
   onOpenCreateListing,
   onSelectListing,
   onOpenProfile,
@@ -47,8 +47,6 @@ export default function FeedTab({
   const [activeStatus, setActiveStatus] = useState('all');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [scope, setScope] = useState('global'); // 'global' | 'nearby'
-  const [radiusKm, setRadiusKm] = useState(25);
   const [sortBy, setSortBy] = useState('newest');
   const [viewMode, setViewMode] = useState('list');
 
@@ -71,10 +69,9 @@ export default function FeedTab({
         helpType: activeHelpType,
         status: activeStatus,
         search: debouncedSearch,
-        scope,
+        scope: 'global',
         lat: userLocation?.lat ?? null,
         lng: userLocation?.lng ?? null,
-        radiusKm,
         sort: sortBy,
         limit: 25,
         offset
@@ -94,167 +91,134 @@ export default function FeedTab({
 
   useEffect(() => {
     fetchListings(0, false);
-  }, [activeHelpType, activeStatus, debouncedSearch, scope, radiusKm, sortBy, userLocation?.lat, userLocation?.lng]);
-
-  const handleToggleNearby = async () => {
-    fx.tap();
-    if (scope === 'nearby') {
-      setScope('global');
-      return;
-    }
-    if (!userLocation?.lat || !userLocation?.lng) {
-      const loc = await onRequestLocation?.();
-      if (!loc) return;
-    }
-    setScope('nearby');
-  };
+  }, [activeHelpType, activeStatus, debouncedSearch, sortBy, userLocation?.lat, userLocation?.lng]);
 
   const openCount = (counts.open || 0) + (counts.in_progress || 0);
 
   return (
-    <div className="p-3 space-y-2.5 font-silkscreen">
-      {/* Search + Map Toggle + New */}
+    <div className="p-3 pt-1 space-y-2.5 font-silkscreen">
+      {/* Search + Sort + Map Toggle */}
       <div className="flex items-center gap-1.5">
-        <div className="gb-input flex-1 px-2.5 py-1.5 flex items-center">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 text-[#7d9b3b] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search species, area, aid..."
-            className="w-full text-[11px] text-[#142211] bg-transparent focus:outline-none placeholder:text-[#658432]"
+            placeholder="Search species, area..."
+            className="w-full bg-[#1b2d16] text-[#ecf7c6] placeholder-[#7d9b3b] border-2 border-[#2e4822] rounded-xl pl-8 pr-2.5 py-1.5 font-pixelify text-xs shadow-[inset_0_2px_4px_rgba(0,0,0,0.3)] focus:outline-none focus:border-[#9bbc0f]"
+          />
+        </div>
+
+        <div className="relative flex-shrink-0">
+          <select
+            value={sortBy}
+            onChange={(e) => { fx.tap(); setSortBy(e.target.value); }}
+            className="appearance-none bg-[#1b2d16] text-[#d7ee96] border-2 border-[#2e4822] rounded-xl pl-2.5 pr-6 py-1.5 font-pixelify font-semibold text-xs shadow-[inset_0_2px_4px_rgba(0,0,0,0.25)] focus:outline-none focus:border-[#9bbc0f] cursor-pointer"
+            aria-label="Sort listings"
+          >
+            <option value="newest">Newest</option>
+            {userLocation?.lat != null && <option value="nearest">Nearest</option>}
+            <option value="urgent">Urgent</option>
+            <option value="reward">Top PAW</option>
+          </select>
+          <PixelArrowDown
+            size={8}
+            className="text-[#d7ee96] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"
           />
         </div>
 
         <button
+          type="button"
           onClick={() => { fx.tap(); setViewMode(viewMode === 'list' ? 'map' : 'list'); }}
-          className={`p-2 cursor-pointer ${viewMode === 'map' ? 'gb-btn-active' : 'gb-btn'}`}
+          className={`p-2 rounded-xl border-2 cursor-pointer flex-shrink-0 transition-all active:scale-95 ${
+            viewMode === 'map'
+              ? 'bg-[#d7ee96] text-[#142211] border-[#d7ee96] shadow-[0_2px_0_0_#7d9b3b]'
+              : 'bg-[#1b2d16] text-[#a8c66c] border-[#2e4822] hover:border-[#7d9b3b] hover:text-[#ecf7c6]'
+          }`}
           title={viewMode === 'list' ? 'Map View' : 'List View'}
+          aria-label={viewMode === 'list' ? 'Map View' : 'List View'}
         >
           {viewMode === 'list' ? <MapIcon className="w-3.5 h-3.5" /> : <List className="w-3.5 h-3.5" />}
         </button>
-
-        <button
-          onClick={onOpenCreateListing}
-          className="gb-btn-active px-2.5 py-1.5 text-[10px] flex items-center gap-1 cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" /> NEW
-        </button>
       </div>
 
-      {/* Scope (Global vs Nearby) + Radius + Sort */}
-      <div className="flex items-center justify-between gap-1.5 text-[9px]">
-        <div className="flex items-center gap-1">
+      {/* Status Segmented Switcher */}
+      <div className="grid grid-cols-3 gap-1 bg-[#1b2d16] p-1 rounded-xl border-2 border-[#2e4822] shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] font-pixelify font-semibold text-xs">
+        {[
+          { id: 'all', label: `All (${counts.all})` },
+          { id: 'open', label: `Open (${openCount})` },
+          { id: 'resolved', label: `Deeds (${counts.resolved})` }
+        ].map((tab) => (
           <button
-            onClick={() => { fx.tap(); setScope('global'); }}
-            className={`px-2 py-1 flex items-center gap-1 cursor-pointer ${scope === 'global' ? 'gb-btn-active' : 'gb-btn'}`}
-          >
-            <Globe className="w-2.5 h-2.5" /> GLOBAL
-          </button>
-          <button
-            onClick={handleToggleNearby}
-            className={`px-2 py-1 flex items-center gap-1 cursor-pointer ${scope === 'nearby' ? 'gb-btn-active' : 'gb-btn'}`}
-          >
-            <Navigation className="w-2.5 h-2.5" /> NEARBY
-          </button>
-          {scope === 'nearby' && (
-            <select
-              value={radiusKm}
-              onChange={(e) => { fx.tap(); setRadiusKm(Number(e.target.value)); }}
-              className="gb-input px-1.5 py-0.5 text-[9px] focus:outline-none"
-              aria-label="Radius"
-            >
-              {RADIUS_OPTIONS.map((r) => (
-                <option key={r} value={r}>{r}km</option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        <select
-          value={sortBy}
-          onChange={(e) => { fx.tap(); setSortBy(e.target.value); }}
-          className="gb-input px-1.5 py-1 text-[9px] focus:outline-none"
-          aria-label="Sort listings"
-        >
-          <option value="newest">Newest</option>
-          {userLocation?.lat != null && <option value="nearest">Nearest</option>}
-          <option value="urgent">Urgent</option>
-          <option value="reward">Top PAW</option>
-        </select>
-      </div>
-
-      {/* Category Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-        {HELP_FILTERS.map((f) => (
-          <button
-            key={f.id}
-            onClick={() => { fx.tap(); setActiveHelpType(f.id); }}
-            className={`px-2.5 py-1 text-[9px] whitespace-nowrap cursor-pointer ${
-              activeHelpType === f.id ? 'gb-btn-active' : 'gb-btn'
+            key={tab.id}
+            type="button"
+            onClick={() => { fx.tap(); setActiveStatus(tab.id); }}
+            className={`py-1 rounded-lg cursor-pointer transition-all active:scale-[0.97] ${
+              activeStatus === tab.id
+                ? 'bg-[#d7ee96] text-[#142211] shadow-[0_2px_0_0_#7d9b3b,inset_0_1px_0_0_rgba(255,255,255,0.65)]'
+                : 'text-[#a8c66c] hover:text-[#ecf7c6]'
             }`}
           >
-            {f.label}
+            {tab.label}
           </button>
         ))}
       </div>
 
-      {/* Status Filter Strip (Accurate Server Totals) */}
-      <div className="flex items-center gap-1.5 text-[9px]">
-        <button
-          onClick={() => { fx.tap(); setActiveStatus('all'); }}
-          className={`flex-1 py-1 cursor-pointer ${activeStatus === 'all' ? 'gb-btn-active' : 'gb-btn'}`}
-        >
-          ALL ({counts.all})
-        </button>
-        <button
-          onClick={() => { fx.tap(); setActiveStatus('open'); }}
-          className={`flex-1 py-1 cursor-pointer ${activeStatus === 'open' ? 'gb-btn-active' : 'gb-btn'}`}
-        >
-          OPEN ({openCount})
-        </button>
-        <button
-          onClick={() => { fx.tap(); setActiveStatus('resolved'); }}
-          className={`flex-1 py-1 cursor-pointer ${activeStatus === 'resolved' ? 'gb-btn-active' : 'gb-btn'}`}
-        >
-          DEEDS ({counts.resolved})
-        </button>
+      {/* Help-Type Filter Grid (non-scrollable) */}
+      <div className="flex flex-wrap gap-1.5 font-pixelify text-[11px]">
+        {HELP_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => { fx.tap(); setActiveHelpType(f.id); }}
+            className={`flex-1 min-w-[22%] py-1 px-2 rounded-lg border-2 text-center cursor-pointer transition-all active:scale-[0.97] ${
+              activeHelpType === f.id
+                ? 'bg-[#7d9b3b] text-[#f4fbe0] border-[#a8d149] font-bold shadow-[0_2px_0_0_#0b1409]'
+                : 'bg-[#1b2d16] text-[#a8c66c] border-[#2e4822] hover:border-[#7d9b3b] hover:text-[#ecf7c6]'
+            }`}
+          >
+            {f.label === 'ALL' ? 'All' : f.label.charAt(0) + f.label.slice(1).toLowerCase()}
+          </button>
+        ))}
       </div>
 
       {/* Map or Cards */}
       {viewMode === 'map' ? (
-        <div className="gb-card p-1.5">
+        <div className="gb-card gb-card-textured p-1.5">
           <MapView
             listings={listings}
+            currentUser={currentUser}
             userLocation={userLocation}
             onRequestLocation={onRequestLocation}
             onSelectListing={onSelectListing}
           />
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 pt-0.5">
           {loading ? (
             <div className="py-10 text-center text-[#9bbc0f] text-[10px]">Loading...</div>
           ) : listings.length === 0 ? (
-            <div className="gb-card p-5 text-center space-y-2">
-              <p className="text-[11px] text-[#142211]">
-                {scope === 'nearby' ? `No listings within ${radiusKm}km` : 'No requests found'}
-              </p>
-              <div className="flex items-center justify-center gap-2">
-                {scope === 'nearby' && (
-                  <button
-                    onClick={() => setScope('global')}
-                    className="gb-btn px-3 py-1.5 text-[10px] cursor-pointer"
-                  >
-                    VIEW GLOBAL
-                  </button>
-                )}
-                <button
-                  onClick={onOpenCreateListing}
-                  className="gb-btn-active px-3 py-1.5 text-[10px] cursor-pointer"
-                >
-                  NEW POST
-                </button>
+            <div className="gb-card gb-card-textured p-6 text-center space-y-3">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-[#edf7c8] border-2 border-[#142211] shadow-[0_2px_0_0_#142211] flex items-center justify-center">
+                <PawPrint className="w-6 h-6 text-[#2d5824] stroke-[2.2]" />
               </div>
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-[#142211] tracking-wide">
+                  NO REQUESTS FOUND
+                </p>
+                <p className="text-[10.5px] font-pixelify text-[#4f6d2c] max-w-[220px] mx-auto leading-snug">
+                  Share a sighting or post an animal care request for your community.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenCreateListing}
+                className="gb-btn-dark px-4 py-2 text-[10px] font-bold tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
+                <span>NEW POST</span>
+              </button>
             </div>
           ) : (
             <>
@@ -274,7 +238,7 @@ export default function FeedTab({
                   <div
                     key={item.listing_id}
                     onClick={() => onSelectListing(item)}
-                    className="gb-card p-3 cursor-pointer space-y-2 hover:brightness-95 transition"
+                    className="gb-card gb-card-textured p-3.5 cursor-pointer space-y-2.5 hover:brightness-[1.02] active:translate-y-[1px] transition-all"
                   >
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex-1 min-w-0 space-y-1">
@@ -346,8 +310,9 @@ export default function FeedTab({
                         )}
                       </div>
 
-                      <span className="inline-flex items-center bg-[#142211] text-[#d7ee96] rounded-lg px-2 py-0.5 text-[9px] font-bold">
-                        +{pawReward} PAW {isResolved || item.post_kind === 'photo' ? 'EARNED' : 'BOUNTY'}
+                      <span className="inline-flex items-center gap-1 bg-[#142211] text-[#d7ee96] rounded-lg px-2 py-0.5 text-[9px] font-bold">
+                        <PawCoinGlyph size={12} className="flex-shrink-0" />
+                        <span>+{pawReward} {isResolved || item.post_kind === 'photo' ? 'EARNED' : 'BOUNTY'}</span>
                       </span>
                     </div>
 

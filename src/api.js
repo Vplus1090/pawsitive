@@ -19,7 +19,10 @@ async function parseJsonOrThrow(res, fallbackMsg) {
     data = null;
   }
   if (!res.ok) {
-    throw new Error(data?.error || fallbackMsg || `Request failed (${res.status})`);
+    const err = new Error(data?.error || fallbackMsg || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
   }
   return data;
 }
@@ -306,5 +309,14 @@ export const api = {
       body: JSON.stringify(payload)
     });
     return parseJsonOrThrow(res, 'Deed verification failed');
+  },
+
+  async lookupEncyclopedia(query) {
+    const res = await fetch(`${API_BASE}/ai/encyclopedia`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ query })
+    });
+    return parseJsonOrThrow(res, 'Encyclopedia lookup failed');
   }
 };

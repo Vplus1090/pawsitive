@@ -11,9 +11,10 @@ import {
   Edit3,
   Clock,
   MapPin
-} from 'lucide-react';
+} from './PixelIcons';
 import confetti from 'canvas-confetti';
 import { api } from '../api';
+import { PixelArrowDown } from './BadgeGlyph';
 import { fx, createSwipeDownHandlers } from '../utils/retroFeedback';
 import { compressImageFile } from '../utils/imageCompress';
 import { getSelfResolveDelta } from '../../shared/pawPoints';
@@ -359,17 +360,23 @@ export default function ListingDetailModal({
                   />
                 </div>
                 <div>
-                  <label className="text-[9px] text-[#142211]">Urgency</label>
-                  <select
-                    value={editUrgency}
-                    onChange={(e) => setEditUrgency(e.target.value)}
-                    className="gb-input w-full px-2 py-1 text-[10px]"
-                  >
-                    <option value="low">Low</option>
-                    <option value="normal">Normal</option>
-                    <option value="urgent">Urgent</option>
-                    <option value="critical">Critical</option>
-                  </select>
+                  <label className="text-[9px] text-[#142211] block">Urgency</label>
+                  <div className="relative">
+                    <select
+                      value={editUrgency}
+                      onChange={(e) => setEditUrgency(e.target.value)}
+                      className="gb-input appearance-none w-full pl-2 pr-6 py-1 text-[10px] cursor-pointer"
+                    >
+                      <option value="low">Low</option>
+                      <option value="normal">Normal</option>
+                      <option value="urgent">Urgent</option>
+                      <option value="critical">Critical</option>
+                    </select>
+                    <PixelArrowDown
+                      size={8}
+                      className="text-[#142211] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"
+                    />
+                  </div>
                 </div>
               </div>
               <div className="flex gap-1.5">

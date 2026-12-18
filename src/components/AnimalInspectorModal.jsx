@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Shield, Drumstick, Star } from 'lucide-react';
+import { X, Shield, Drumstick, Star } from './PixelIcons';
 import { PixelAnimalSprite } from './PixelSprites';
 import { createSwipeDownHandlers } from '../utils/retroFeedback';
 import { computeSpeciesProgress } from '../../shared/pawPoints';

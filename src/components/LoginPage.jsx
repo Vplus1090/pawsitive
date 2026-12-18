@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from './PixelIcons';
 import { PixelAnimalSprite } from './PixelSprites';
 import { api } from '../api';
 import { fx } from '../utils/retroFeedback';
@@ -238,13 +238,22 @@ export default function LoginPage({ onSuccess }) {
         <PixelTitleScene className="absolute inset-0 w-full h-full pointer-events-none" />
 
         {/* Title Lockup */}
-        <div className="relative z-10 flex flex-col items-center text-center mt-2">
-          <h1 className="font-press-start text-2xl leading-relaxed text-[#142211] tracking-wider drop-shadow-[0_2px_0_#edf7c8]">
-            PAWSITIVE
-          </h1>
-          <p className="mt-1.5 text-lg font-pixelify font-semibold text-[#1f3618] tracking-wide">
-            Spot. Care. Earn.
-          </p>
+        <div className="relative z-10 flex flex-col items-center text-center mt-1 space-y-5">
+          <div className="p-[3px] bg-[#edf7c8] rounded-[20px] border-2 border-[#142211] shadow-[0_4px_0_0_rgba(20,34,17,0.35)]">
+            <img
+              src="/icon-192.png"
+              alt="Pawsitive"
+              className="w-16 h-16 rounded-[15px] block border-2 border-[#142211]"
+            />
+          </div>
+          <div className="space-y-2.5">
+            <h1 className="font-press-start text-[24px] leading-none text-[#142211] tracking-wider drop-shadow-[0_2px_0_#edf7c8]">
+              PAWSITIVE
+            </h1>
+            <p className="inline-block bg-[#edf7c8]/85 border border-[#142211]/25 px-3 py-0.5 rounded-full text-[13px] font-pixelify font-bold text-[#1f3618] tracking-wide shadow-sm">
+              Spot · Care · Earn
+            </p>
+          </div>
         </div>
 
         {/* Midground Flying Critter */}
@@ -264,21 +273,21 @@ export default function LoginPage({ onSuccess }) {
               species="Rabbit"
               className="w-16 h-16 flex-shrink-0 anim-sprite-idle [animation-delay:650ms]"
             />
-            <div className="w-10 h-1.5 bg-[#9bbc4f] rounded-full -mt-1 opacity-80" />
+            <div className="w-10 h-1.5 bg-[#142211]/18 rounded-full -mt-1 blur-[0.5px]" />
           </div>
           <div className="flex flex-col items-center">
             <PixelAnimalSprite
               species="Cat"
               className="w-22 h-22 flex-shrink-0 anim-sprite-idle"
             />
-            <div className="w-14 h-1.5 bg-[#9bbc4f] rounded-full -mt-1 opacity-80" />
+            <div className="w-14 h-1.5 bg-[#142211]/18 rounded-full -mt-1 blur-[0.5px]" />
           </div>
           <div className="flex flex-col items-center">
             <PixelAnimalSprite
               species="Dog"
               className="w-28 h-28 flex-shrink-0 anim-sprite-idle [animation-delay:400ms]"
             />
-            <div className="w-18 h-2 bg-[#9bbc4f] rounded-full -mt-1 opacity-80" />
+            <div className="w-18 h-2 bg-[#142211]/18 rounded-full -mt-1 blur-[0.5px]" />
           </div>
         </div>
       </div>
@@ -288,7 +297,13 @@ export default function LoginPage({ onSuccess }) {
         <div className="flex flex-col bg-[#7d9b3b] pt-[3px] sheet-16bit-clip">
           <div className="flex flex-col bg-[#2b4220] pt-[3px] sheet-16bit-clip">
             <div className="bg-[#142211] px-3.5 pt-4 pb-5 flex flex-col sheet-16bit-clip">
-              <div className="gb-card p-3.5 space-y-3 anim-sheet-up">
+              <div className="gb-card gb-card-textured p-3.5 space-y-2.5 anim-sheet-up">
+                <div className="flex items-center justify-center gap-2 text-[8px] font-bold tracking-widest text-[#2d5824]">
+                  <span className="h-[1px] flex-1 bg-[#142211]/15" />
+                  <span>SIGN IN TO PLAY</span>
+                  <span className="h-[1px] flex-1 bg-[#142211]/15" />
+                </div>
+
                 {errorMsg && (
                   <div className="bg-[#142211] border-2 border-[#7d9b3b] rounded-xl px-2.5 py-2 flex items-center gap-2 text-[9px] text-[#f7c873]">
                     <AlertTriangle className="w-4 h-4 flex-shrink-0" />

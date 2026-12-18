@@ -3,7 +3,7 @@ import { collections, toObjectId, hashPhoto, haversineKm } from '../db.js';
 import { authMiddleware } from '../auth.js';
 import { recordDeed } from '../badgeService.js';
 import { recordSpeciesCapture } from './captures.js';
-import { classifySpeciesQuery, classifyPostIntent, verifyDeedPhoto } from './ai.js';
+import { classifySpeciesQuery, classifyPostIntent, verifyDeedPhoto, moderateContent } from './ai.js';
 import {
   SIGHTING_PAW_POINTS,
   POST_PAW_POINTS_BY_HELP,
@@ -318,6 +318,18 @@ router.post('/', authMiddleware, async (req, res) => {
     const lng = Number.isFinite(Number(longitude)) && longitude !== null && longitude !== '' ? Number(longitude) : null;
     const cleanLocation = String(location_name || '').trim().slice(0, 150);
 
+    const moderation = await moderateContent({
+      text: `${description || ''} ${nickname || ''} ${cleanLocation}`.trim(),
+      imageUrl: photo_url,
+      context: resolvedPostKind === 'deed' ? 'welfare_deed_post' : 'community_post'
+    });
+    if (!moderation.allowed) {
+      return res.status(422).json({
+        error: moderation.reason || 'This post or image violates our community safety guidelines.',
+        moderation
+      });
+    }
+
     let linkedAnimalOid = animal_id ? toObjectId(animal_id) : null;
     let resolvedSpeciesName = predicted_species || '';
     let resolvedSpeciesId = species_id ? Number(species_id) : null;
@@ -490,6 +502,19 @@ router.patch('/:id', authMiddleware, async (req, res) => {
     }
 
     if (Object.keys(updates).length > 0) {
+      const modText = `${updates.description ?? ''} ${updates.location_name ?? ''}`.trim();
+      if (modText) {
+        const moderation = await moderateContent({
+          text: modText,
+          context: 'listing_update'
+        });
+        if (!moderation.allowed) {
+          return res.status(422).json({
+            error: moderation.reason || 'Updated text violates our community safety guidelines.',
+            moderation
+          });
+        }
+      }
       await cols.listings.updateOne({ _id: listingOid }, { $set: updates });
     }
 
@@ -590,6 +615,17 @@ router.post('/:id/comments', authMiddleware, async (req, res) => {
 
     const listing = await cols.listings.findOne({ _id: listingOid }, { projection: { _id: 1 } });
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
+
+    const moderation = await moderateContent({
+      text: cleanText,
+      context: 'comment'
+    });
+    if (!moderation.allowed) {
+      return res.status(422).json({
+        error: moderation.reason || 'This comment violates our community safety guidelines.',
+        moderation
+      });
+    }
 
     const now = new Date();
     const commentInsert = await cols.comments.insertOne({
@@ -695,6 +731,18 @@ router.post('/:id/resolve', authMiddleware, async (req, res) => {
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
     if (listing.status === 'resolved') {
       return res.status(400).json({ error: 'Listing is already resolved' });
+    }
+
+    const moderation = await moderateContent({
+      text: String(proof_hint || '').trim(),
+      imageUrl: resolved_photo_url,
+      context: 'deed_proof'
+    });
+    if (!moderation.allowed) {
+      return res.status(422).json({
+        error: moderation.reason || 'This proof photo violates our community safety guidelines.',
+        moderation
+      });
     }
 
     const animal = listing.animal_id ? await cols.animals.findOne({ _id: listing.animal_id }) : null;

@@ -54,15 +54,15 @@ try {
   const testDb = await getDb();
   await testDb.dropDatabase();
 
-  // Test 1: MongoDB Initialization, Species (130), Badges (16), and Idempotency
+  // Test 1: MongoDB Initialization, Species (130), Badges (116), and Idempotency
   const cols = await initDatabase();
   const [speciesCount, badgeCount] = await Promise.all([
     cols.species.countDocuments(),
     cols.badges.countDocuments()
   ]);
   assert.strictEqual(speciesCount, 130, `Expected 130 species, got ${speciesCount}`);
-  assert.strictEqual(badgeCount, 16, `Expected 16 data-driven badges, got ${badgeCount}`);
-  console.log('✓ Test 1: MongoDB initialized with 130 rarity-tiered species & 16 slug-based badges');
+  assert.strictEqual(badgeCount, 116, `Expected 116 data-driven badges, got ${badgeCount}`);
+  console.log('✓ Test 1: MongoDB initialized with 130 rarity-tiered species & 116 slug-based badges');
 
   // Spin up test HTTP server
   const app = express();
@@ -433,7 +433,78 @@ try {
   delete process.env.GOOGLE_CLIENT_ID;
   console.log('✓ Test 11: Google Sign-In config, linking, & passwordless guard verified');
 
-  console.log('\n🎉 All 11 MongoDB & Economy test suites PASSED!\n');
+  // Test 12: AI Content Moderation (Keyword + Honest Fallback + Route Enforcement + No Animal-Name False Positives)
+  const safeMod = await apiReq('/api/ai/moderate', {
+    method: 'POST',
+    token: tokenA,
+    body: { text: 'Spotted a cute pussycat, cockatiel, booby seabird, and great tit near the park!' }
+  });
+  assert.strictEqual(safeMod.status, 200);
+  assert.strictEqual(safeMod.data.allowed, true, 'Benign animal names must NOT be falsely flagged');
+  assert.strictEqual(safeMod.data.flagged, false);
+  assert.strictEqual(safeMod.data.moderationMode, 'keyword_only', 'Must honestly report keyword_only without GEMINI_API_KEY');
+
+  const nsfwMod = await apiReq('/api/ai/moderate', {
+    method: 'POST',
+    token: tokenA,
+    body: { text: 'Check out my explicit nsfw porn link here' }
+  });
+  assert.strictEqual(nsfwMod.status, 200);
+  assert.strictEqual(nsfwMod.data.allowed, false);
+  assert.strictEqual(nsfwMod.data.flagged, true);
+  assert.strictEqual(nsfwMod.data.moderationMode, 'keyword_filter');
+  assert(nsfwMod.data.categories.includes('sexual_or_nsfw'));
+
+  const blockedPost = await apiReq('/api/listings', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      post_kind: 'photo',
+      species_id: dogSp.species_id,
+      description: 'send nudes please',
+      photo_url: 'data:image/jpeg;base64,BLOCKED_POST_PHOTO'
+    }
+  });
+  assert.strictEqual(blockedPost.status, 422, 'Inappropriate listing post must be rejected with 422');
+  assert.strictEqual(blockedPost.data.moderation?.flagged, true);
+
+  const blockedPatch = await apiReq(`/api/listings/${farPost.data.listing.listing_id}`, {
+    method: 'PATCH',
+    token: tokenB,
+    body: { description: 'check my onlyfans link' }
+  });
+  assert.strictEqual(blockedPatch.status, 422, 'Inappropriate listing edit must be rejected with 422');
+
+  const blockedComment = await apiReq(`/api/listings/${feedId}/comments`, {
+    method: 'POST',
+    token: tokenA,
+    body: { text: 'this is pure pornography spam' }
+  });
+  assert.strictEqual(blockedComment.status, 422, 'Inappropriate comment must be rejected with 422');
+
+  const blockedCapture = await apiReq('/api/captures', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      species_id: dogSp.species_id,
+      nickname: 'nsfw dog xxx',
+      photo_url: 'data:image/jpeg;base64,BLOCKED_CAP_PHOTO'
+    }
+  });
+  assert.strictEqual(blockedCapture.status, 422, 'Inappropriate capture label must be rejected with 422');
+
+  const blockedClassify = await apiReq('/api/ai/classify-species', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      filename: 'explicit_sex_video.jpg',
+      url: 'data:image/jpeg;base64,BLOCKED_CLASSIFY_PHOTO'
+    }
+  });
+  assert.strictEqual(blockedClassify.status, 422, 'Inappropriate classify-species request must be rejected with 422');
+  console.log('✓ Test 12: AI content moderation, route enforcement, & animal-name safety verified');
+
+  console.log('\n🎉 All 12 MongoDB & Economy test suites PASSED!\n');
   await testDb.dropDatabase();
   if (server) await new Promise((r) => server.close(r));
   await closeDatabase();

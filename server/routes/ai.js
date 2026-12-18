@@ -1,5 +1,5 @@
 import express from 'express';
-import { collections, hashPhoto } from '../db.js';
+import { collections, hashPhoto, getDb } from '../db.js';
 import { authMiddleware, createRateLimiter } from '../auth.js';
 
 const router = express.Router();
@@ -100,7 +100,7 @@ function buildGeminiEndpoints(model) {
   return [aiStudioUrl, vertexExpressUrl];
 }
 
-async function callGeminiVision(parts, maxOutputTokens = 512) {
+async function callGeminiVision(parts, maxOutputTokens = 512, { returnSafetyBlock = false } = {}) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
 
@@ -141,6 +141,17 @@ async function callGeminiVision(parts, maxOutputTokens = 512) {
       }
 
       const payload = await res.json();
+      const blockReason = payload?.promptFeedback?.blockReason;
+      const finishReason = payload?.candidates?.[0]?.finishReason;
+      const safetyBlockedReasons = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'IMAGE_SAFETY', 'SEXUALLY_EXPLICIT', 'SPII']);
+
+      if (returnSafetyBlock && (safetyBlockedReasons.has(blockReason) || safetyBlockedReasons.has(finishReason))) {
+        return {
+          __safetyBlocked: true,
+          blockReason: blockReason || finishReason
+        };
+      }
+
       const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawText) return null;
       const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
@@ -154,6 +165,142 @@ async function callGeminiVision(parts, maxOutputTokens = 512) {
   }
 
   return null;
+}
+
+const MODERATION_TEXT_RULES = [
+  {
+    category: 'sexual_or_nsfw',
+    patterns: [
+      /\b(porn|pornography|pornhub|xvideos|xnxx|hentai|nsfw|onlyfans|sex\s*tape|xxx|erotica|erotic|blowjob|handjob|footjob|cumshot|masturbat\w*|orgasm|dildo|vibrator|butt\s*plug|gangbang|threesome|bdsm|fetish|deepthroat|anal\s+sex|oral\s+sex|vaginal|genitalia|stripper|escort\s+service|camgirl|camboy)\b/i,
+      /\b(send\s+nudes?|nude\s+(?:photo|pic|image|video|selfie)|naked\s+(?:photo|pic|image|video|selfie)|explicit\s+(?:sex|content|photo|pic|image|video))\b/i,
+      /\b(bestiality|zoophilia)\b/i
+    ],
+    reason: 'Content contains sexual or NSFW language not allowed on Pawsitive.'
+  },
+  {
+    category: 'graphic_violence_or_cruelty',
+    patterns: [
+      /\b(tortur\w*\s+(?:a|the|this)?\s*(?:dog|cat|puppy|kitten|animal|bird)|kill\s+(?:the|this|all)\s*(?:dog|cat|puppy|kitten|animal)s?|drown\s+(?:the|this|a)\s*(?:dog|cat|puppy|kitten|animal)|animal\s+snuff|crush\s+video|beheading|dismember\w*)\b/i
+    ],
+    reason: 'Content describes animal cruelty or graphic violence not allowed on Pawsitive.'
+  }
+];
+
+function checkTextWithKeywordFilter(text = '') {
+  const clean = String(text || '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return { allowed: true, categories: [], reason: null };
+
+  const matchedCategories = [];
+  let firstReason = null;
+
+  for (const rule of MODERATION_TEXT_RULES) {
+    if (rule.patterns.some((rx) => rx.test(clean))) {
+      if (!matchedCategories.includes(rule.category)) {
+        matchedCategories.push(rule.category);
+      }
+      if (!firstReason) firstReason = rule.reason;
+    }
+  }
+
+  return {
+    allowed: matchedCategories.length === 0,
+    categories: matchedCategories,
+    reason: firstReason
+  };
+}
+
+export async function moderateContent({
+  text = '',
+  imageUrl = '',
+  context = 'post'
+} = {}) {
+  const cleanText = String(text || '').trim().slice(0, 1500);
+  const cleanImageUrl = String(imageUrl || '').trim();
+
+  // 1. Fast local keyword check (always runs, even without GEMINI_API_KEY)
+  const keywordResult = checkTextWithKeywordFilter(cleanText);
+  if (!keywordResult.allowed) {
+    return {
+      allowed: false,
+      flagged: true,
+      moderationMode: 'keyword_filter',
+      categories: keywordResult.categories,
+      confidence: 0.95,
+      reason: keywordResult.reason
+    };
+  }
+
+  // 2. Gemini Vision & Text safety moderation when API key is configured
+  if (process.env.GEMINI_API_KEY?.trim() && (cleanText || cleanImageUrl)) {
+    const inlineImage = cleanImageUrl ? await fetchImageAsInlineData(cleanImageUrl) : null;
+
+    if (cleanText || inlineImage) {
+      const prompt = [
+        `You are a strict content safety moderator for Pawsitive, a family-friendly community animal welfare & wildlife app.`,
+        `Review the ${inlineImage ? 'attached image' : ''}${inlineImage && cleanText ? ' and ' : ''}${cleanText ? 'text' : ''} for a "${context}".`,
+        'Flag and reject content ONLY if it violates any of these rules:',
+        '- "sexual_or_nsfw": nudity, pornography, sexually explicit or suggestive poses/text, erotica, fetish content, or sexualized imagery.',
+        '- "graphic_violence_or_cruelty": animal abuse, torture, intentional harm, or gratuitous gore/dismemberment.',
+        '- "harassment_or_hate": hate speech, severe slurs, threats, or targeted harassment.',
+        '- "inappropriate": any other content clearly unsafe for a family-friendly community platform (e.g., hard drugs, self-harm, scams).',
+        'IMPORTANT: Do NOT flag legitimate animal welfare posts, such as injured stray animals needing veterinary help, normal wildlife photos, or benign words like animal names (e.g. pussycat, cockatiel, booby).',
+        cleanText ? `Text to review: "${cleanText}"` : 'No text provided — review the image only.',
+        'Return STRICT JSON with keys:',
+        '- "allowed": boolean (true if safe for Pawsitive, false if unsafe/inappropriate)',
+        '- "categories": array of violated category strings from above (empty array if allowed)',
+        '- "confidence": number between 0 and 1',
+        '- "reason": short, polite 1-sentence explanation if allowed is false, else null'
+      ].join('\n');
+
+      const parts = [{ text: prompt }];
+      if (inlineImage) {
+        parts.push({ inline_data: { mime_type: inlineImage.mimeType, data: inlineImage.data } });
+      }
+
+      const aiRes = await callGeminiVision(parts, 300, { returnSafetyBlock: true });
+
+      if (aiRes?.__safetyBlocked) {
+        return {
+          allowed: false,
+          flagged: true,
+          moderationMode: 'gemini_safety_block',
+          categories: ['sexual_or_nsfw'],
+          confidence: 0.99,
+          reason: 'This content was blocked by AI safety filters because it may be sexual or inappropriate.'
+        };
+      }
+
+      if (aiRes && typeof aiRes === 'object' && typeof aiRes.allowed === 'boolean') {
+        const categories = Array.isArray(aiRes.categories)
+          ? aiRes.categories.map((c) => String(c).trim()).filter(Boolean)
+          : [];
+        const allowed = aiRes.allowed;
+        return {
+          allowed,
+          flagged: !allowed,
+          moderationMode: 'gemini_moderation',
+          categories,
+          confidence: Math.min(0.99, Math.max(0.1, Number(aiRes.confidence ?? (allowed ? 0.9 : 0.85)))),
+          reason: allowed
+            ? null
+            : (String(aiRes.reason || '').trim() || 'This post or image appears inappropriate and violates our community safety guidelines.')
+        };
+      }
+    }
+  }
+
+  // 3. Honest fallback when Gemini is not configured or temporarily unavailable
+  return {
+    allowed: true,
+    flagged: false,
+    moderationMode: process.env.GEMINI_API_KEY?.trim() ? 'fallback_unavailable' : 'keyword_only',
+    categories: [],
+    confidence: null,
+    reason: null
+  };
 }
 
 export async function classifySpeciesQuery(queryInput = '', allSpeciesArg = null) {
@@ -462,6 +609,185 @@ export async function verifyDeedPhoto({
   };
 }
 
+const encyclopediaMemoryCache = globalThis.__pawsitiveEncyclopediaCache || new Map();
+globalThis.__pawsitiveEncyclopediaCache = encyclopediaMemoryCache;
+
+function normalizeEncyclopediaKey(raw = '') {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
+router.post('/encyclopedia', authMiddleware, aiLimiter, async (req, res) => {
+  try {
+    const rawQuery = String(req.body?.query || '').trim();
+    const key = normalizeEncyclopediaKey(rawQuery);
+    if (!key || key.length < 2) {
+      return res.status(400).json({ error: 'Please enter an animal or breed name (at least 2 characters).' });
+    }
+
+    // 1. Warm serverless in-memory cache (<1ms)
+    const memHit = encyclopediaMemoryCache.get(key);
+    if (memHit) {
+      res.set('Cache-Control', 'private, max-age=3600');
+      return res.json({ ...memHit, cache_hit: 'memory' });
+    }
+
+    // 2. Persistent MongoDB cache (survives Vercel cold starts)
+    const db = await getDb().catch(() => null);
+    const dbCol = db ? db.collection('encyclopedia_cache') : null;
+    if (dbCol) {
+      const cached = await dbCol.findOne({ key });
+      if (cached?.entry) {
+        encyclopediaMemoryCache.set(key, cached.entry);
+        res.set('Cache-Control', 'private, max-age=3600');
+        return res.json({ ...cached.entry, cache_hit: 'db' });
+      }
+    }
+
+    // 3. Generate detailed structured encyclopedia entry via Gemini Flash
+    const prompt = [
+      'You are Pawsitive Field Guide, an expert wildlife biologist and animal welfare encyclopedia.',
+      `Create a concise, accurate, deeply informative encyclopedia entry for: "${rawQuery}".`,
+      'If the query is NOT a real animal, breed, or wildlife species (or is gibberish), return {"is_animal": false, "message": "Short helpful message"}.',
+      'Otherwise return ONLY valid JSON with this exact schema:',
+      '{',
+      '  "is_animal": true,',
+      '  "common_name": "Clean Title Case Name",',
+      '  "scientific_name": "Binomial Latin name (or breed lineage if domestic breed)",',
+      '  "category": "Mammal | Bird | Reptile | Amphibian | Fish | Insect | Arachnid | Marine | Crustacean | Mollusk",',
+      '  "conservation_status": "Domestic | Least Concern | Near Threatened | Vulnerable | Endangered | Critically Endangered",',
+      '  "is_dangerous": false,',
+      '  "summary": "2-3 rich, engaging sentences describing what makes this animal distinctive.",',
+      '  "quick_stats": {',
+      '    "lifespan": "e.g. 10-14 years",',
+      '    "size_weight": "e.g. 25-34 kg · 55-61 cm",',
+      '    "diet": "e.g. Omnivore (kibble, lean meat, veggies)",',
+      '    "habitat": "e.g. Urban homes, parks, grasslands",',
+      '    "region": "e.g. Worldwide (origin: Scotland)",',
+      '    "active_time": "e.g. Diurnal (daytime)"',
+      '  },',
+      '  "behavior": "2 concise sentences covering temperament, social structure, and key traits.",',
+      '  "care_and_aid": ["3-4 crisp, practical, humane tips for helping, feeding, or coexisting with this animal safely"],',
+      '  "safety_notes": "1-2 sentences on safe distance/interaction, rabies or venom caution if relevant.",',
+      '  "fun_facts": ["3 surprising, memorable facts"],',
+      '  "related_species": ["3 related animal or breed names"]',
+      '}'
+    ].join('\n');
+
+    const aiData = await callGeminiVision([{ text: prompt }], 950);
+
+    if (aiData && aiData.is_animal === false) {
+      return res.json({
+        is_animal: false,
+        message: aiData.message || `Couldn't find an animal matching "${rawQuery}". Try a species or breed name.`
+      });
+    }
+
+    let entry = null;
+    if (aiData && aiData.common_name) {
+      entry = {
+        is_animal: true,
+        query: rawQuery,
+        common_name: String(aiData.common_name),
+        scientific_name: String(aiData.scientific_name || ''),
+        category: String(aiData.category || 'Wildlife'),
+        conservation_status: String(aiData.conservation_status || 'Unknown'),
+        is_dangerous: Boolean(aiData.is_dangerous),
+        summary: String(aiData.summary || ''),
+        quick_stats: {
+          lifespan: String(aiData.quick_stats?.lifespan || 'Varies'),
+          size_weight: String(aiData.quick_stats?.size_weight || 'Varies'),
+          diet: String(aiData.quick_stats?.diet || 'Varies'),
+          habitat: String(aiData.quick_stats?.habitat || 'Varies'),
+          region: String(aiData.quick_stats?.region || 'Global'),
+          active_time: String(aiData.quick_stats?.active_time || 'Varies')
+        },
+        behavior: String(aiData.behavior || ''),
+        care_and_aid: Array.isArray(aiData.care_and_aid) ? aiData.care_and_aid.slice(0, 4).map(String) : [],
+        safety_notes: String(aiData.safety_notes || ''),
+        fun_facts: Array.isArray(aiData.fun_facts) ? aiData.fun_facts.slice(0, 3).map(String) : [],
+        related_species: Array.isArray(aiData.related_species) ? aiData.related_species.slice(0, 3).map(String) : [],
+        ai_mode: 'gemini'
+      };
+    } else {
+      // Fallback to local 130-species catalog if Gemini is unconfigured/unavailable
+      const fallback = await classifySpeciesQuery(rawQuery);
+      if (fallback?.explicitMatch && fallback.matched) {
+        const sp = fallback.matched;
+        entry = {
+          is_animal: true,
+          query: rawQuery,
+          common_name: sp.name,
+          scientific_name: sp.category,
+          category: sp.category,
+          conservation_status: sp.rarity === 'exotic' ? 'Rare / Protected' : 'Least Concern',
+          is_dangerous: DANGEROUS_SPECIES.has(sp.name),
+          summary: sp.description || `${sp.name} is a ${sp.category.toLowerCase()} in the Pawsitive catalog.`,
+          quick_stats: {
+            lifespan: 'AI unavailable',
+            size_weight: 'AI unavailable',
+            diet: 'AI unavailable',
+            habitat: 'Local ecosystem',
+            region: 'Regional / Global',
+            active_time: 'Varies'
+          },
+          behavior: 'Configure GEMINI_API_KEY on the server for full AI-generated field notes, diet, and care guidance.',
+          care_and_aid: ['Observe calmly from a safe distance.', 'Provide clean water if safe and appropriate.', 'Contact a local wildlife rescuer if injured.'],
+          safety_notes: DANGEROUS_SPECIES.has(sp.name)
+            ? 'Potentially dangerous species — keep a wide distance and alert local authorities.'
+            : 'Approach gently and avoid startling the animal.',
+          fun_facts: [`Rarity tier in Pawsitive Dex: ${sp.rarity || 'common'}.`],
+          related_species: [],
+          ai_mode: 'catalog_fallback'
+        };
+      } else {
+        return res.status(503).json({
+          error: 'AI Encyclopedia is temporarily unavailable. Check GEMINI_API_KEY and try again.'
+        });
+      }
+    }
+
+    // Store in both warm memory and MongoDB cache (non-blocking for speed)
+    encyclopediaMemoryCache.set(key, entry);
+    if (encyclopediaMemoryCache.size > 200) {
+      const oldestKey = encyclopediaMemoryCache.keys().next().value;
+      encyclopediaMemoryCache.delete(oldestKey);
+    }
+    if (dbCol && entry.ai_mode === 'gemini') {
+      dbCol.updateOne(
+        { key },
+        { $set: { key, entry, updated_at: new Date() } },
+        { upsert: true }
+      ).catch(() => {});
+    }
+
+    res.set('Cache-Control', 'private, max-age=3600');
+    return res.json({ ...entry, cache_hit: 'miss' });
+  } catch (err) {
+    console.error('AI encyclopedia error:', err);
+    return res.status(500).json({ error: 'Encyclopedia lookup failed' });
+  }
+});
+
+router.post('/moderate', authMiddleware, aiLimiter, async (req, res) => {
+  try {
+    const { text = '', image_url = '', url = '', context = 'post' } = req.body || {};
+    const result = await moderateContent({
+      text,
+      imageUrl: image_url || url || '',
+      context
+    });
+    return res.json(result);
+  } catch (err) {
+    console.error('AI moderation error:', err);
+    return res.status(500).json({ error: 'Content moderation failed' });
+  }
+});
+
 router.post('/verify-deed', authMiddleware, aiLimiter, async (req, res) => {
   try {
     const result = await verifyDeedPhoto(req.body || {});
@@ -475,6 +801,18 @@ router.post('/verify-deed', authMiddleware, aiLimiter, async (req, res) => {
 router.post('/classify-species', authMiddleware, aiLimiter, async (req, res) => {
   try {
     const { image_hint, filename, url } = req.body || {};
+    const moderation = await moderateContent({
+      text: `${image_hint || ''} ${filename || ''}`.trim(),
+      imageUrl: url || '',
+      context: 'animal_scan'
+    });
+    if (!moderation.allowed) {
+      return res.status(422).json({
+        error: moderation.reason || 'This image or text violates our community safety guidelines.',
+        moderation
+      });
+    }
+
     const result = await classifySpeciesWithVision({
       imageUrl: url || '',
       hint: image_hint || '',

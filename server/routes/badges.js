@@ -4,7 +4,15 @@ import { authMiddleware } from '../auth.js';
 
 const router = express.Router();
 
-const TIER_ORDER = { bronze: 1, silver: 2, gold: 3, legend: 4 };
+const TIER_ORDER = {
+  easy: 1,
+  bronze: 2,
+  medium: 3,
+  silver: 4,
+  hard: 5,
+  gold: 6,
+  legend: 7
+};
 
 router.get('/', authMiddleware, async (req, res) => {
   try {

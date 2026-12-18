@@ -162,6 +162,20 @@ export async function checkAndAwardBadges(userId) {
 
   let distinctCategories = 0;
   let rareOrExoticCount = 0;
+  const categoryCounts = {
+    Mammal: 0,
+    Bird: 0,
+    Insect: 0,
+    Reptile: 0,
+    Amphibian: 0,
+    Critter: 0
+  };
+  const rarityCounts = {
+    common: 0,
+    uncommon: 0,
+    rare: 0,
+    exotic: 0
+  };
   if (distinctSpeciesIds.length > 0) {
     const capturedSpecies = await cols.species
       .find({ species_id: { $in: distinctSpeciesIds } }, { projection: { category: 1, rarity: 1 } })
@@ -169,15 +183,52 @@ export async function checkAndAwardBadges(userId) {
     const categories = new Set(capturedSpecies.map((s) => s.category));
     distinctCategories = categories.size;
     rareOrExoticCount = capturedSpecies.filter((s) => s.rarity === 'rare' || s.rarity === 'exotic').length;
+    for (const s of capturedSpecies) {
+      if (s.category in categoryCounts) categoryCounts[s.category] += 1;
+      if (s.rarity in rarityCounts) rarityCounts[s.rarity] += 1;
+    }
+  }
+
+  const helpTypeCounts = {
+    rescue: 0,
+    feed: 0,
+    shelter: 0,
+    clothes: 0,
+    vaccine: 0,
+    adoption: 0
+  };
+  const resolvedHelpTypes = new Set();
+  for (const d of resolvedDocs) {
+    if (d.help_type) {
+      resolvedHelpTypes.add(d.help_type);
+      if (d.help_type in helpTypeCounts) helpTypeCounts[d.help_type] += 1;
+    }
   }
 
   const metrics = {
     distinct_species: distinctSpeciesIds.length,
+    total_captures: captures.length,
     distinct_categories: distinctCategories,
     rare_or_exotic_species: rareOrExoticCount,
+    mammal_species: categoryCounts.Mammal,
+    bird_species: categoryCounts.Bird,
+    insect_species: categoryCounts.Insect,
+    reptile_species: categoryCounts.Reptile,
+    amphibian_species: categoryCounts.Amphibian,
+    critter_species: categoryCounts.Critter,
+    common_species: rarityCounts.common,
+    uncommon_species: rarityCounts.uncommon,
+    rare_species: rarityCounts.rare,
+    exotic_species: rarityCounts.exotic,
     listings_created: listingsCount,
     deeds_resolved: resolvedDocs.length,
-    rescues_resolved: resolvedDocs.filter((d) => d.help_type === 'rescue').length,
+    rescues_resolved: helpTypeCounts.rescue,
+    feeds_resolved: helpTypeCounts.feed,
+    shelters_resolved: helpTypeCounts.shelter,
+    clothes_resolved: helpTypeCounts.clothes,
+    vaccines_resolved: helpTypeCounts.vaccine,
+    adoptions_resolved: helpTypeCounts.adoption,
+    distinct_help_types_resolved: resolvedHelpTypes.size,
     comments_posted: commentsCount,
     longest_streak: userDoc?.longest_streak || 0,
     paw_points: userDoc?.paw_points ?? userDoc?.points_total ?? 0
