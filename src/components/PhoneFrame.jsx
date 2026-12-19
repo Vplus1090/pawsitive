@@ -25,7 +25,7 @@ export default function PhoneFrame({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#e3f4ae] sm:bg-[#0c140a] flex flex-col items-center justify-center p-0 sm:py-4 sm:px-4 font-silkscreen select-none overflow-x-hidden">
+    <div className="min-h-[100dvh] bg-[#142211] sm:bg-[#0c140a] flex flex-col items-center justify-center p-0 sm:py-4 sm:px-4 font-silkscreen select-none overflow-x-hidden">
       {/* Desktop Handheld / Full View Switcher */}
       <button
         onClick={toggleFullView}
@@ -39,11 +39,12 @@ export default function PhoneFrame({
       {/* Phone Bezel Container (or Expanded View on Desktop) */}
       <main className={`w-full flex justify-center transition-all ${fullView ? 'max-w-[560px]' : 'max-w-[396px]'}`}>
         <div
-          className={`w-full ${currentUser ? 'bg-[#e3f4ae]' : 'bg-[#142211]'} flex flex-col relative overflow-hidden h-[100dvh] ${
+          className={`w-full bg-[#142211] flex flex-col relative overflow-hidden h-[100dvh] ${
             fullView
               ? 'sm:rounded-2xl sm:border-[3px] sm:border-[#2a3d24] sm:h-[calc(100vh-32px)]'
               : 'sm:rounded-[32px] sm:shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_0_8px_#0c140a] sm:border-[5px] sm:border-[#2a3d24] sm:h-[min(810px,calc(100vh-32px))]'
           }`}
+          style={currentUser ? { background: 'linear-gradient(to bottom, #e3f4ae 0, #e3f4ae 120px, #142211 120px)' } : undefined}
         >
           {/* Top Bar (only when signed in) */}
           {currentUser && (
@@ -62,7 +63,7 @@ export default function PhoneFrame({
           )}
 
           {/* Screen Body */}
-          <div className={`flex-1 min-h-0 relative overflow-hidden flex flex-col ${currentUser ? 'bg-[#e3f4ae]' : 'bg-[#142211]'}`}>
+          <div className="flex-1 min-h-0 relative flex flex-col bg-transparent">
             <div className="flex-1 min-h-0 flex flex-col relative z-0">
               {children}
             </div>

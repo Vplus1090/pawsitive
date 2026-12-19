@@ -125,19 +125,30 @@ export default function BottomNav({
         }}
         title={label}
         aria-label={label}
-        className={`flex-shrink-0 pixel-circle flex items-center justify-center cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
-          compact ? 'w-8 h-8' : 'w-9 h-9'
-        } ${
+        className={`flex-shrink-0 flex items-center justify-center cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 whitespace-nowrap overflow-hidden ${
           active
-            ? 'bg-[#d7ee96] text-[#142211] shadow-[inset_0_-2px_0_0_#9bbc0f]'
-            : 'bg-[#233a1d]/60 text-[#a8c66c] hover:text-[#ecf7c6] hover:bg-[#2c4724]/80'
+            ? `bg-[#d7ee96] text-[#142211] pixel-pill-clip shadow-[inset_0_-2px_0_0_#9bbc0f] gap-1.5 ${
+                compact ? 'h-8 px-2.5' : 'h-9 px-3'
+              }`
+            : `pixel-circle bg-[#233a1d]/60 text-[#a8c66c] hover:text-[#ecf7c6] hover:bg-[#2c4724]/80 ${
+                compact ? 'w-8 h-8' : 'w-9 h-9'
+              }`
         }`}
       >
         <Icon
-          className={`transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] stroke-[2.2] ${
+          className={`flex-shrink-0 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] stroke-[2.2] ${
             compact ? 'w-4 h-4' : 'w-[18px] h-[18px]'
           }`}
         />
+        {active && (
+          <span
+            className={`font-bold tracking-wider uppercase leading-none ${
+              compact ? 'text-[8.5px]' : 'text-[9.5px]'
+            }`}
+          >
+            {label}
+          </span>
+        )}
       </button>
     );
   };
@@ -189,20 +200,16 @@ export default function BottomNav({
         </div>
       )}
 
-      {/* Bottom Floating Navigation (Icons Only) */}
+      {/* Bottom Floating Navigation (Active tab expands to show name) */}
       <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 flex items-end justify-center">
-        <div
-          className={`pointer-events-auto w-full bg-[#142211]/55 backdrop-blur-md p-[2px] pixel-pill-clip shadow-[0_12px_28px_rgba(0,0,0,0.45)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            compact ? 'max-w-[208px]' : 'max-w-[240px]'
-          }`}
-        >
-          <div className="bg-[#7d9b3b]/60 p-[2px] pixel-pill-clip">
+        <div className="pointer-events-auto w-fit max-w-full bg-[#142211]/60 p-[2px] pixel-pill-clip shadow-[0_12px_28px_rgba(0,0,0,0.45)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
+          <div className="bg-[#7d9b3b]/65 p-[2px] pixel-pill-clip">
             <div
-              className={`bg-[#1b2d16]/45 backdrop-blur-md pixel-pill-clip flex items-center justify-between gap-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`bg-[#1b2d16]/55 backdrop-blur-md pixel-pill-clip flex items-center justify-between gap-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 compact ? 'px-1.5 py-1' : 'px-2 py-1.5'
               }`}
             >
-              {navBtn('encyclopedia', 'Encyclopedia', PixelBookIcon)}
+              {navBtn('encyclopedia', 'Guide', PixelBookIcon)}
 
               {navBtn('pokedex', 'Dex', PixelDexIcon)}
 
@@ -216,19 +223,34 @@ export default function BottomNav({
                 }}
                 title="Profile & Ranks"
                 aria-label="Profile & Ranks"
-                className={`flex-shrink-0 p-[2px] pixel-circle cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
-                  compact ? 'w-8 h-8' : 'w-9 h-9'
-                } ${
+                className={`flex-shrink-0 cursor-pointer flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 whitespace-nowrap overflow-hidden ${
                   activeTab === 'profile'
-                    ? 'bg-[#d7ee96] scale-105'
-                    : 'bg-[#7d9b3b] hover:bg-[#93b547]'
+                    ? `bg-[#d7ee96] text-[#142211] pixel-pill-clip shadow-[inset_0_-2px_0_0_#9bbc0f] gap-1.5 ${
+                        compact ? 'h-8 pl-1 pr-2.5' : 'h-9 pl-1 pr-3'
+                      }`
+                    : `p-[2px] pixel-circle bg-[#7d9b3b] hover:bg-[#93b547] ${
+                        compact ? 'w-8 h-8' : 'w-9 h-9'
+                      }`
                 }`}
               >
                 <img
                   src={currentUser?.avatar_url || TRAINER_SPRITE_PRESETS[0].url}
                   alt="Profile"
-                  className="w-full h-full object-cover pixel-circle"
+                  className={`object-cover pixel-circle flex-shrink-0 ${
+                    activeTab === 'profile'
+                      ? (compact ? 'w-6 h-6 border border-[#142211]' : 'w-7 h-7 border border-[#142211]')
+                      : 'w-full h-full'
+                  }`}
                 />
+                {activeTab === 'profile' && (
+                  <span
+                    className={`font-bold tracking-wider uppercase leading-none ${
+                      compact ? 'text-[8.5px]' : 'text-[9.5px]'
+                    }`}
+                  >
+                    Profile
+                  </span>
+                )}
               </button>
 
               {/* Flush 8-Bit + Action Button (Most Right) */}

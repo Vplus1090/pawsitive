@@ -465,7 +465,7 @@ export default function App() {
           )}
 
           {activeTab !== 'pokedex' && (
-            <div className="flex-1 min-h-0 overflow-y-auto bg-[#142211] pt-3 pb-24 sheet-16bit-clip">
+            <div className="flex-1 min-h-0 overflow-y-auto bg-[#142211] pt-3 pb-24 rounded-t-[22px] border-t-2 border-[#142211] shadow-[0_-4px_12px_rgba(7,13,6,0.5)] relative z-10">
                     {activeTab === 'feed' && (
                       <FeedTab
                         key={`feed-${refreshTick}`}
