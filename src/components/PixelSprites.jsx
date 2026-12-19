@@ -610,6 +610,66 @@ const SPRITES = {
     '................................',
     '................................',
   ],
+  whale: [
+    '................................',
+    '................................',
+    '...........##....##.............',
+    '..........#WW#..#WW#............',
+    '...........#W#..#W#.............',
+    '............#WWWW#..............',
+    '.............####...............',
+    '.......##############...........',
+    '.....##MMMMMMMMMMMMMM##.........',
+    '....#MMMMMMMMMMMMMMMMMM#........',
+    '...#MMMMMMMMMMMMMMMMMMMM#.......',
+    '..#MMMMMMMMMMMMMMMMMMMMMM#...##.',
+    '..#MMMMMMMMMMMMMMMMMMMMMM#..#MM#',
+    '.#MMMMMM##MMMMMMMMMMMMMMMM##MMD#',
+    '.#MMMMM#W##MMMMMMMMMMMMMMM#MMD#.',
+    '.#MMMMM####MMMMMMMMMMMMMMM#MD#..',
+    '.#MMMLLMMMMMMMMMMMMMMMMMMMMMD#..',
+    '.#DMMMMMMMMMMMMMMMMMMMMMMMWMD#..',
+    '..#DMMWWWWWWWWWWWWWWWWWWWWMD#...',
+    '...#DMWWW#WW#WW#WW#WW#WWWWD#....',
+    '....#DWWWW#WW#WW#WW#WW#WWD#.....',
+    '.....##WWWWWWWWWWWWWWWW##..###..',
+    '.......###MWWWWWWWWM###...#MM#..',
+    '..........#DMMMMMMMD#.....####..',
+    '...........#DMMMMMD#............',
+    '............#######.............',
+    '................................',
+    '................................',
+  ],
+  fish: [
+    '................................',
+    '................................',
+    '................................',
+    '................................',
+    '............######..............',
+    '..........##LLLLLL##............',
+    '........##LLMMMMMMMM##..........',
+    '.......#MMLLLLMMMMMMMM#.........',
+    '......#MMMMMMMMMMMMMMMM#...###..',
+    '.....#MMMM##MMMMMMMMMMMM#.#LLM#.',
+    '....#MMMM#W##MMMMMMMMMMMM#LLMD#.',
+    '...#MMMMM####MMMMLLMMMMMM#LMD#..',
+    '..#MMMLLMMMMMMMMMMLLMMMMMMMD#...',
+    '..#MMMMMMMMMMMMMMLLMMMMMMMMD#...',
+    '..#MMMM#WWWWMMMMMMLLMMMMMMMD#...',
+    '...#MMMMWWWWMMMMMMMLLMMMM#LMD#..',
+    '....#MMMWWWMMMMMMMMMMMMMM#LLMD#.',
+    '.....#DMMMMMMMMMMMMMMMMM#.#LLM#.',
+    '......#DMMMMMMMMMMMMMMMD#..###..',
+    '.......#DDMMMMMMMMMMMDD#........',
+    '........##DDDDDDDDDDD##.........',
+    '..........####LL#####...........',
+    '.............#LL#...............',
+    '..............##................',
+    '................................',
+    '................................',
+    '................................',
+    '................................',
+  ],
   question: [
     '................................',
     '................................',
@@ -642,9 +702,14 @@ const SPRITES = {
   ],
 };
 
-function resolveSpriteKey(species = 'Dog') {
-  const s = species.toLowerCase();
+function resolveSpriteKey(species = 'Dog', category = '') {
+  const s = String(species || '').toLowerCase();
+  const c = String(category || '').toLowerCase();
   if (SPRITES[s]) return s;
+
+  // Marine & Aquatic
+  if (s.includes('whale') || s.includes('dolphin') || s.includes('orca') || s.includes('porpoise') || s.includes('narwhal') || s.includes('beluga') || s.includes('manatee') || s.includes('dugong')) return 'whale';
+  if (s.includes('shark') || s.includes('fish') || s.includes('ray') || s.includes('salmon') || s.includes('tuna') || s.includes('trout') || s.includes('eel') || s.includes('seahorse') || s.includes('octopus') || s.includes('squid') || s.includes('jellyfish') || s.includes('starfish') || s.includes('crab') || s.includes('lobster') || s.includes('shrimp') || s.includes('coral') || s.includes('koi') || s.includes('goldfish') || s.includes('betta')) return 'fish';
 
   // Insects
   if (s.includes('butterfly') || s.includes('moth')) return 'butterfly';
@@ -655,27 +720,35 @@ function resolveSpriteKey(species = 'Dog') {
 
   // Reptiles & Amphibians
   if (s.includes('turtle') || s.includes('tortoise') || s.includes('slider')) return 'turtle';
-  if (s.includes('snake') || s.includes('cobra') || s.includes('python') || s.includes('keelback') || s.includes('worm')) return 'snake';
+  if (s.includes('snake') || s.includes('cobra') || s.includes('python') || s.includes('keelback') || s.includes('worm') || s.includes('viper')) return 'snake';
   if (s.includes('frog') || s.includes('toad')) return 'frog';
-  if (s.includes('gecko') || s.includes('lizard') || s.includes('iguana') || s.includes('chameleon') || s.includes('skink') || s.includes('dragon') || s.includes('anole') || s.includes('crocodile') || s.includes('salamander') || s.includes('newt') || s.includes('axolotl')) return 'lizard';
-  if (s.includes('snail') || s.includes('spider')) return 'beetle';
+  if (s.includes('gecko') || s.includes('lizard') || s.includes('iguana') || s.includes('chameleon') || s.includes('skink') || s.includes('dragon') || s.includes('anole') || s.includes('crocodile') || s.includes('alligator') || s.includes('salamander') || s.includes('newt') || s.includes('axolotl')) return 'lizard';
+  if (s.includes('snail') || s.includes('spider') || s.includes('scorpion')) return 'beetle';
 
   // Birds
   if (s.includes('owl')) return 'owl';
-  if (s.includes('duck') || s.includes('swan') || s.includes('egret') || s.includes('heron')) return 'duck';
-  if (s.includes('bird') || s.includes('pigeon') || s.includes('sparrow') || s.includes('crow') || s.includes('myna') || s.includes('parakeet') || s.includes('peafowl') || s.includes('koel') || s.includes('kingfisher') || s.includes('kite') || s.includes('shikra') || s.includes('dove') || s.includes('bulbul') || s.includes('sunbird') || s.includes('weaver') || s.includes('woodpecker') || s.includes('chicken') || s.includes('rooster') || s.includes('robin') || s.includes('lapwing') || s.includes('drongo') || s.includes('budgerigar') || s.includes('cockatiel')) return 'bird';
+  if (s.includes('duck') || s.includes('swan') || s.includes('egret') || s.includes('heron') || s.includes('goose') || s.includes('penguin') || s.includes('flamingo')) return 'duck';
+  if (s.includes('bird') || s.includes('pigeon') || s.includes('sparrow') || s.includes('crow') || s.includes('myna') || s.includes('parakeet') || s.includes('parrot') || s.includes('peafowl') || s.includes('peacock') || s.includes('koel') || s.includes('kingfisher') || s.includes('kite') || s.includes('eagle') || s.includes('hawk') || s.includes('falcon') || s.includes('shikra') || s.includes('dove') || s.includes('bulbul') || s.includes('sunbird') || s.includes('weaver') || s.includes('woodpecker') || s.includes('chicken') || s.includes('rooster') || s.includes('robin') || s.includes('lapwing') || s.includes('drongo') || s.includes('budgerigar') || s.includes('cockatiel') || s.includes('toucan') || s.includes('macaw')) return 'bird';
 
   // Mammals
-  if (s.includes('fox') || s.includes('jackal')) return 'fox';
+  if (s.includes('fox') || s.includes('jackal') || s.includes('wolf') || s.includes('coyote')) return 'fox';
   if (s.includes('bat')) return 'bat';
-  if (s.includes('cat')) return 'cat';
-  if (s.includes('cow') || s.includes('goat') || s.includes('sheep') || s.includes('deer') || s.includes('nilgai') || s.includes('horse') || s.includes('pony') || s.includes('donkey') || s.includes('mule') || s.includes('pig') || s.includes('boar')) return 'cow';
-  if (s.includes('buffalo')) return 'buffalo';
-  if (s.includes('monkey') || s.includes('langur')) return 'monkey';
-  if (s.includes('squirrel') || s.includes('chipmunk') || s.includes('mouse') || s.includes('rat') || s.includes('hamster') || s.includes('guinea') || s.includes('gerbil') || s.includes('chinchilla') || s.includes('hedgehog') || s.includes('porcupine') || s.includes('mongoose') || s.includes('ferret') || s.includes('civet') || s.includes('otter')) return 'squirrel';
-  if (s.includes('rabbit')) return 'rabbit';
+  if (s.includes('cat') || s.includes('kitten') || s.includes('tiger') || s.includes('lion') || s.includes('leopard') || s.includes('cheetah') || s.includes('panther') || s.includes('jaguar') || s.includes('lynx') || s.includes('cougar') || s.includes('puma') || s.includes('ocelot') || s.includes('caracal') || s.includes('serval')) return 'cat';
+  if (s.includes('dog') || s.includes('puppy') || s.includes('hound') || s.includes('retriever') || s.includes('shepherd') || s.includes('husky') || s.includes('shiba') || s.includes('pariah') || s.includes('corgi') || s.includes('poodle') || s.includes('beagle') || s.includes('terrier') || s.includes('spaniel') || s.includes('pug') || s.includes('bulldog') || s.includes('labrador') || s.includes('chihuahua') || s.includes('dachshund') || s.includes('rottweiler') || s.includes('doberman') || s.includes('boxer') || s.includes('dalmatian') || s.includes('canine')) return 'dog';
+  if (s.includes('cow') || s.includes('cattle') || s.includes('calf') || s.includes('goat') || s.includes('sheep') || s.includes('deer') || s.includes('nilgai') || s.includes('horse') || s.includes('pony') || s.includes('donkey') || s.includes('mule') || s.includes('pig') || s.includes('boar') || s.includes('zebra') || s.includes('giraffe') || s.includes('bison') || s.includes('elk') || s.includes('moose') || s.includes('camel') || s.includes('llama') || s.includes('alpaca')) return 'cow';
+  if (s.includes('buffalo') || s.includes('yak')) return 'buffalo';
+  if (s.includes('monkey') || s.includes('langur') || s.includes('gorilla') || s.includes('chimpanzee') || s.includes('orangutan') || s.includes('baboon') || s.includes('lemur') || s.includes('macaque') || s.includes('gibbon')) return 'monkey';
+  if (s.includes('squirrel') || s.includes('chipmunk') || s.includes('mouse') || s.includes('rat') || s.includes('hamster') || s.includes('guinea') || s.includes('gerbil') || s.includes('chinchilla') || s.includes('hedgehog') || s.includes('porcupine') || s.includes('mongoose') || s.includes('ferret') || s.includes('civet') || s.includes('otter') || s.includes('panda') || s.includes('raccoon') || s.includes('koala') || s.includes('badger') || s.includes('weasel') || s.includes('meerkat') || s.includes('capybara') || s.includes('beaver')) return 'squirrel';
+  if (s.includes('rabbit') || s.includes('bunny') || s.includes('hare')) return 'rabbit';
 
-  return 'dog';
+  // Category-aware fallback before falling back to question mark
+  if (c.includes('marine') || c.includes('fish') || c.includes('aquatic')) return 'fish';
+  if (c.includes('bird')) return 'bird';
+  if (c.includes('reptile')) return 'lizard';
+  if (c.includes('amphibian')) return 'frog';
+  if (c.includes('insect') || c.includes('arachnid') || c.includes('crustacean') || c.includes('mollusk')) return 'beetle';
+
+  return 'question';
 }
 
 function compileGridToRects(grid, silhouette) {
@@ -700,9 +773,9 @@ function compileGridToRects(grid, silhouette) {
   return rects;
 }
 
-export function PixelAnimalSprite({ species = 'Dog', className = 'w-20 h-20', silhouette = false }) {
-  const key = resolveSpriteKey(species);
-  const grid = SPRITES[key] || SPRITES.dog;
+export function PixelAnimalSprite({ species = 'Dog', category = '', className = 'w-20 h-20', silhouette = false }) {
+  const key = resolveSpriteKey(species, category);
+  const grid = SPRITES[key] || SPRITES.question;
 
   const rects = useMemo(() => compileGridToRects(grid, silhouette), [grid, silhouette]);
 

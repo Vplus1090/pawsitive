@@ -101,10 +101,8 @@ export default function PokedexTab({ onOpenCapture, onInspectAnimal }) {
     <div className="flex-1 min-h-0 flex flex-col font-silkscreen bg-[#142211]">
       {/* Upper Habitat Hero (collapses smoothly on scroll) */}
       <div
-        className={`bg-[#e3f4ae] px-4 flex-shrink-0 relative z-10 overflow-hidden rounded-b-[22px] border-b-2 border-[#142211] shadow-[0_4px_12px_rgba(7,13,6,0.5)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isHeroCollapsed
-            ? 'pt-[calc(max(1.375rem,env(safe-area-inset-top))+2.75rem)] pb-2'
-            : 'pt-[calc(max(1.375rem,env(safe-area-inset-top))+3rem)] pb-4'
+        className={`bg-[#e3f4ae] px-4 flex-shrink-0 relative z-20 overflow-hidden rounded-b-[22px] border-b-2 border-[#142211] shadow-[0_4px_12px_rgba(7,13,6,0.5)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isHeroCollapsed ? 'pt-1.5 pb-2' : 'pt-2.5 pb-4'
         }`}
       >
         <PixelHabitatBg className="absolute inset-0 w-full h-full pointer-events-none" />

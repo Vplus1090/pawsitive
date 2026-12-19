@@ -255,7 +255,7 @@ export default function EncyclopediaTab({ notify }) {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search any animal or breed..."
+                placeholder="Search animal..."
                 className="flex-1 min-w-0 bg-transparent text-[#ecf7c6] placeholder-[#6d8a34] py-2 font-pixelify text-[13.5px] focus:outline-none"
               />
               {query && (
@@ -319,7 +319,7 @@ export default function EncyclopediaTab({ notify }) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search any animal or breed..."
+              placeholder="Search animal..."
               className="w-full bg-[#1b2d16] text-[#ecf7c6] placeholder-[#7d9b3b] border-2 border-[#2e4822] rounded-xl pl-8 pr-7 py-2 font-pixelify text-xs shadow-[inset_0_2px_4px_rgba(0,0,0,0.3)] focus:outline-none focus:border-[#9bbc0f]"
             />
             {query && (
@@ -408,7 +408,7 @@ export default function EncyclopediaTab({ notify }) {
           {/* Header */}
           <div className="flex items-center gap-3">
             <div className="w-15 h-15 rounded-2xl bg-[#fffbe6] border-2 border-[#142211] shadow-[0_2px_0_0_#142211,inset_0_-2px_0_rgba(125,155,59,0.25)] flex items-center justify-center flex-shrink-0 overflow-hidden">
-              <PixelAnimalSprite species={entry.common_name} className="w-12 h-12" />
+              <PixelAnimalSprite species={entry.common_name} category={entry.category} className="w-12 h-12" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-1.5 flex-wrap">

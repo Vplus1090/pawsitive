@@ -130,7 +130,7 @@ export default function BottomNav({
         } ${
           active
             ? 'bg-[#d7ee96] text-[#142211] shadow-[inset_0_-2px_0_0_#9bbc0f]'
-            : 'bg-[#142211]/45 text-[#d7ee96] hover:text-[#ecf7c6] hover:bg-[#142211]/65'
+            : 'bg-[#233a1d]/60 text-[#a8c66c] hover:text-[#ecf7c6] hover:bg-[#2c4724]/80'
         }`}
       >
         <Icon
@@ -154,96 +154,108 @@ export default function BottomNav({
 
       {/* 2-Option Floating Chooser: POST vs SCAN */}
       {isMenuOpen && (
-        <div className="absolute bottom-[70px] left-1/2 -translate-x-1/2 pointer-events-auto bg-[#1b2d16]/35 backdrop-blur-md border-2 border-[#142211]/60 rounded-2xl px-2.5 pt-2.5 pb-3 shadow-[0_12px_28px_rgba(0,0,0,0.35)] flex items-center gap-2 anim-pop-in">
-          <button
-            type="button"
-            onClick={() => {
-              fx.tap();
-              onOpenCreateListing();
-            }}
-            className="w-[74px] bg-[#d7ee96] hover:bg-[#edf7c8] text-[#142211] border-2 border-[#142211] rounded-xl py-2.5 flex flex-col items-center justify-center gap-1 cursor-pointer shadow-[0_2px_0_0_#070d06,inset_0_1px_0_rgba(255,255,255,0.65)] active:translate-y-[2px] active:shadow-none transition-all"
-          >
-            <div className="w-7 h-7 rounded-lg bg-[#142211] text-[#d7ee96] flex items-center justify-center">
-              <Send className="w-3.5 h-3.5 stroke-[2.3]" />
-            </div>
-            <span className="text-[9.5px] font-bold tracking-wider">POST</span>
-          </button>
+        <div className="absolute bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+58px)] left-1/2 -translate-x-1/2 pointer-events-auto bg-[#142211]/60 backdrop-blur-md p-[2px] pixel-pill-clip shadow-[0_14px_28px_rgba(0,0,0,0.6)] anim-pop-in">
+          <div className="bg-[#7d9b3b]/65 p-[2px] pixel-pill-clip">
+            <div className="bg-[#1b2d16]/50 backdrop-blur-md px-2.5 pt-2.5 pb-3 pixel-pill-clip flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  fx.tap();
+                  onOpenCreateListing();
+                }}
+                className="w-[74px] bg-[#d7ee96] hover:bg-[#edf7c8] text-[#142211] border-2 border-[#142211] rounded-xl py-2.5 flex flex-col items-center justify-center gap-1 cursor-pointer shadow-[0_2px_0_0_#070d06,inset_0_1px_0_rgba(255,255,255,0.65)] active:translate-y-[2px] active:shadow-none transition-all"
+              >
+                <div className="w-7 h-7 rounded-lg bg-[#142211] text-[#d7ee96] flex items-center justify-center">
+                  <Send className="w-3.5 h-3.5 stroke-[2.3]" />
+                </div>
+                <span className="text-[9.5px] font-bold tracking-wider">POST</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              fx.tap();
-              onOpenCapture();
-            }}
-            className="w-[74px] bg-[#d7ee96] hover:bg-[#edf7c8] text-[#142211] border-2 border-[#142211] rounded-xl py-2.5 flex flex-col items-center justify-center gap-1 cursor-pointer shadow-[0_2px_0_0_#070d06,inset_0_1px_0_rgba(255,255,255,0.65)] active:translate-y-[2px] active:shadow-none transition-all"
-          >
-            <div className="w-7 h-7 rounded-lg bg-[#142211] text-[#d7ee96] flex items-center justify-center">
-              <Camera className="w-3.5 h-3.5 stroke-[2.3]" />
+              <button
+                type="button"
+                onClick={() => {
+                  fx.tap();
+                  onOpenCapture();
+                }}
+                className="w-[74px] bg-[#d7ee96] hover:bg-[#edf7c8] text-[#142211] border-2 border-[#142211] rounded-xl py-2.5 flex flex-col items-center justify-center gap-1 cursor-pointer shadow-[0_2px_0_0_#070d06,inset_0_1px_0_rgba(255,255,255,0.65)] active:translate-y-[2px] active:shadow-none transition-all"
+              >
+                <div className="w-7 h-7 rounded-lg bg-[#142211] text-[#d7ee96] flex items-center justify-center">
+                  <Camera className="w-3.5 h-3.5 stroke-[2.3]" />
+                </div>
+                <span className="text-[9.5px] font-bold tracking-wider">SCAN</span>
+              </button>
             </div>
-            <span className="text-[9.5px] font-bold tracking-wider">SCAN</span>
-          </button>
+          </div>
         </div>
       )}
 
-      {/* Bottom Floating Navigation (Icons Only, Transparent Glass) */}
-      <div className="absolute bottom-3 left-3 right-3 flex items-end justify-center">
+      {/* Bottom Floating Navigation (Icons Only) */}
+      <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 flex items-end justify-center">
         <div
-          className={`pointer-events-auto w-full bg-[#1b2d16]/25 backdrop-blur-md border-2 border-[#142211]/55 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.28)] flex items-center justify-between gap-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            compact ? 'max-w-[208px] px-1.5 py-1' : 'max-w-[240px] px-2 py-1.5'
+          className={`pointer-events-auto w-full bg-[#142211]/55 backdrop-blur-md p-[2px] pixel-pill-clip shadow-[0_12px_28px_rgba(0,0,0,0.45)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            compact ? 'max-w-[208px]' : 'max-w-[240px]'
           }`}
         >
-          {navBtn('encyclopedia', 'Encyclopedia', PixelBookIcon)}
-
-          {navBtn('pokedex', 'Dex', PixelDexIcon)}
-
-          {navBtn('feed', 'Home', PixelHomeIcon)}
-
-          {/* Profile Avatar Button */}
-          <button
-            onClick={() => {
-              if (isMenuOpen && onCloseMenu) onCloseMenu();
-              setActiveTab('profile');
-            }}
-            title="Profile & Ranks"
-            aria-label="Profile & Ranks"
-            className={`flex-shrink-0 p-[2px] pixel-circle cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
-              compact ? 'w-8 h-8' : 'w-9 h-9'
-            } ${
-              activeTab === 'profile'
-                ? 'bg-[#d7ee96] scale-105'
-                : 'bg-[#7d9b3b]/80 hover:bg-[#93b547]'
-            }`}
-          >
-            <img
-              src={currentUser?.avatar_url || TRAINER_SPRITE_PRESETS[0].url}
-              alt="Profile"
-              className="w-full h-full object-cover pixel-circle"
-            />
-          </button>
-
-          {/* Flush 8-Bit + Action Button (Most Right) */}
-          <button
-            onClick={onToggleMenu}
-            className={`gb-pixel-scan-circle bg-[#d7ee96] p-[1.5px] pixel-circle flex-shrink-0 cursor-pointer group transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              compact ? 'w-8 h-8' : 'w-9 h-9'
-            }`}
-            title="Post or Scan"
-            aria-label="Post or Scan"
-          >
+          <div className="bg-[#7d9b3b]/60 p-[2px] pixel-pill-clip">
             <div
-              className={`w-full h-full pixel-circle flex items-center justify-center transition ${
-                isMenuOpen
-                  ? 'bg-[#142211] text-[#d7ee96]'
-                  : 'bg-[#7d9b3b] group-hover:bg-[#93b547] text-[#ecf7c6]'
+              className={`bg-[#1b2d16]/45 backdrop-blur-md pixel-pill-clip flex items-center justify-between gap-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                compact ? 'px-1.5 py-1' : 'px-2 py-1.5'
               }`}
             >
-              <PixelPlusIcon
-                className={`transition-transform duration-200 ${
-                  compact ? 'w-3.5 h-3.5' : 'w-4 h-4'
-                } ${isMenuOpen ? 'rotate-45' : 'rotate-0'}`}
-              />
+              {navBtn('encyclopedia', 'Encyclopedia', PixelBookIcon)}
+
+              {navBtn('pokedex', 'Dex', PixelDexIcon)}
+
+              {navBtn('feed', 'Home', PixelHomeIcon)}
+
+              {/* Profile Avatar Button */}
+              <button
+                onClick={() => {
+                  if (isMenuOpen && onCloseMenu) onCloseMenu();
+                  setActiveTab('profile');
+                }}
+                title="Profile & Ranks"
+                aria-label="Profile & Ranks"
+                className={`flex-shrink-0 p-[2px] pixel-circle cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                  compact ? 'w-8 h-8' : 'w-9 h-9'
+                } ${
+                  activeTab === 'profile'
+                    ? 'bg-[#d7ee96] scale-105'
+                    : 'bg-[#7d9b3b] hover:bg-[#93b547]'
+                }`}
+              >
+                <img
+                  src={currentUser?.avatar_url || TRAINER_SPRITE_PRESETS[0].url}
+                  alt="Profile"
+                  className="w-full h-full object-cover pixel-circle"
+                />
+              </button>
+
+              {/* Flush 8-Bit + Action Button (Most Right) */}
+              <button
+                onClick={onToggleMenu}
+                className={`gb-pixel-scan-circle bg-[#d7ee96] p-[1.5px] pixel-circle flex-shrink-0 cursor-pointer group transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  compact ? 'w-8 h-8' : 'w-9 h-9'
+                }`}
+                title="Post or Scan"
+                aria-label="Post or Scan"
+              >
+                <div
+                  className={`w-full h-full pixel-circle flex items-center justify-center transition ${
+                    isMenuOpen
+                      ? 'bg-[#142211] text-[#d7ee96]'
+                      : 'bg-[#7d9b3b] group-hover:bg-[#93b547] text-[#ecf7c6]'
+                  }`}
+                >
+                  <PixelPlusIcon
+                    className={`transition-transform duration-200 ${
+                      compact ? 'w-3.5 h-3.5' : 'w-4 h-4'
+                    } ${isMenuOpen ? 'rotate-45' : 'rotate-0'}`}
+                  />
+                </div>
+              </button>
             </div>
-          </button>
+          </div>
         </div>
       </div>
     </div>
