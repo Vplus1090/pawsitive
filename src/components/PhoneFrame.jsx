@@ -39,7 +39,7 @@ export default function PhoneFrame({
       {/* Phone Bezel Container (or Expanded View on Desktop) */}
       <main className={`w-full flex justify-center transition-all ${fullView ? 'max-w-[560px]' : 'max-w-[396px]'}`}>
         <div
-          className={`w-full bg-[#142211] flex flex-col relative overflow-hidden h-[100dvh] ${
+          className={`w-full bg-[#142211] flex flex-col relative overflow-hidden h-[100dvh] rounded-b-[24px] ${
             fullView
               ? 'sm:rounded-2xl sm:border-[3px] sm:border-[#2a3d24] sm:h-[calc(100vh-32px)]'
               : 'sm:rounded-[32px] sm:shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_0_8px_#0c140a] sm:border-[5px] sm:border-[#2a3d24] sm:h-[min(810px,calc(100vh-32px))]'
